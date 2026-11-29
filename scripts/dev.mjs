@@ -1,14 +1,13 @@
 // `npm run dev`: start the API server and the Vite dev server together.
 // No shell is used, so paths with spaces (e.g. C:\Program Files\nodejs) work on Windows.
 import { spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
-const require = createRequire(import.meta.url);
 const port = process.env.PORT ?? '3001';
 const env = { ...process.env, PORT: port };
 const run = (args) => spawn(process.execPath, args, { stdio: 'inherit', env });
 
-const viteBin = require.resolve('vite/bin/vite.js');
+const viteBin = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url));
 const server = run(['server/index.js']);
 const vite = run([viteBin]);
 const stop = () => { server.kill(); vite.kill(); };
