@@ -4,40 +4,49 @@ import DependentSwitcher from '../components/DependentSwitcher';
 import { Avatar, Button, Icon } from '../components/ui';
 import { useStore } from '../state/store';
 import { useNav } from '../state/nav';
-import { byDateTime, currentDependent, currentUser, displayStatus, tasksForDependent, todayScope } from '../lib/selectors';
-import { clockLabel, greeting, headerDate, TODAY } from '../lib/time';
+import { byDateTime, statusOf, tasksOf, todayScope, userById } from '../lib/selectors';
+import { greeting, headerDate, now, stampLabel } from '../lib/time';
+
+const VERB = { completed: 'completed a task', assigned: 'assigned a task', added: 'added a task', cover: 'asked for cover', comment: 'commented on a task' };
 
 export default function Home() {
-  const { state, dispatch } = useStore();
+  const { snap, me, dependent: dep, run } = useStore();
   const nav = useNav();
-  const user = currentUser(state);
-  const dep = currentDependent(state);
-  const all = tasksForDependent(state);
+  const all = tasksOf(snap, dep.id);
+  const today = now().date;
 
   const scope = todayScope(all);
-  const done = scope.filter((t) => t.status === 'completed').length;
-  const remaining = scope.length - done;
-  const needOwner = scope.filter((t) => displayStatus(t) === 'unassigned').length;
+  const done = scope.filter((t) => statusOf(t) === 'completed').length;
+  const needOwner = scope.filter((t) => ['unassigned', 'cover'].includes(statusOf(t))).length;
   const pct = scope.length ? Math.round((done / scope.length) * 100) : 0;
   const headline = !scope.length ? 'Nothing planned today' : done === scope.length ? 'All done for today. Great teamwork!' : pct >= 50 ? 'Looking good, team' : 'A little teamwork goes a long way';
 
-  const notices = state.notices.filter((n) => n.userId === user.id && all.some((t) => t.id === n.taskId));
-  const attention = all.filter((t) => ['unassigned', 'overdue'].includes(displayStatus(t))).sort(byDateTime);
-  const upNext = all
-    .filter((t) => !['completed', 'overdue', 'unassigned'].includes(displayStatus(t)) && t.date >= TODAY)
-    .sort(byDateTime)
-    .slice(0, 3);
-  const latest = state.updates.filter((u) => u.dependentId === dep.id).sort((a, b) => (b.date + String(b.at).padStart(5, '0')).localeCompare(a.date + String(a.at).padStart(5, '0')))[0];
-  const nothingNeeded = !notices.length && !attention.length;
+  const unread = snap.notifications.filter((n) => !n.read);
+  const myNotices = unread.filter((n) => n.dependentId === dep.id && n.taskId && all.some((t) => t.id === n.taskId)).slice(0, 2);
+  const attention = all.filter((t) => ['unassigned', 'overdue', 'cover'].includes(statusOf(t))).sort(byDateTime);
+  const upNext = all.filter((t) => !['completed', 'overdue', 'unassigned', 'cover'].includes(statusOf(t)) && t.date >= today).sort(byDateTime).slice(0, 3);
+  const latest = snap.updates.find((u) => u.dependentId === dep.id);
+  const nothingNeeded = !myNotices.length && !attention.length;
+
+  const quick = (t) => {
+    const st = statusOf(t);
+    if (st === 'unassigned') return <Button variant="secondary" onClick={() => run('claimTask', { id: t.id }, { success: `You’re on it: ${t.title}.` })}>Take this task</Button>;
+    if (st === 'cover' && t.coverRequest.by !== me.id) return <Button variant="secondary" onClick={() => run('claimTask', { id: t.id }, { success: `Thank you. You’ll cover ${t.title}.` })}>I can cover</Button>;
+    return null;
+  };
 
   return (
     <Page
-      title={`${greeting()}, ${user.first}`}
-      eyebrow={headerDate(TODAY)}
+      title={`${greeting()}, ${me.first}`}
+      eyebrow={headerDate(today)}
       action={
-        <button type="button" className="avatar-btn" onClick={() => nav.reset('profile')} aria-label="Your profile">
-          <Avatar person={user} size={44} />
-        </button>
+        <div className="header-actions">
+          <button type="button" className="bell-btn" onClick={() => nav.go('notifications')} aria-label={unread.length ? `Notifications, ${unread.length} unread` : 'Notifications'}>
+            <Icon name="bell" size={22} />
+            {unread.length > 0 && <span className="unread-dot" aria-hidden="true">{unread.length > 9 ? '9+' : unread.length}</span>}
+          </button>
+          <button type="button" className="avatar-btn" onClick={() => nav.go('me')} aria-label="Your profile and settings"><Avatar person={me} size={44} /></button>
+        </div>
       }
     >
       <DependentSwitcher />
@@ -49,9 +58,7 @@ export default function Home() {
           <div className="progress__bar" style={{ width: `${pct}%` }} />
         </div>
         {scope.length > 0 && done < scope.length && (
-          <p className="progress-card__sub">
-            {remaining} remaining{needOwner > 0 && <> · <strong>{needOwner} {needOwner === 1 ? 'needs' : 'need'} an owner</strong></>}
-          </p>
+          <p className="progress-card__sub">{scope.length - done} remaining{needOwner > 0 && <> · <strong>{needOwner} {needOwner === 1 ? 'needs' : 'need'} an owner</strong></>}</p>
         )}
       </section>
 
@@ -60,25 +67,16 @@ export default function Home() {
           <h2 id="attn-h">Needs attention</h2>
           <button type="button" className="link" onClick={() => nav.reset('tasks')}>View all tasks</button>
         </div>
-        {notices.map((n) => {
-          const task = all.find((t) => t.id === n.taskId);
-          return (
-            <div className="notice" key={n.id}>
-              <Icon name="bell" size={22} />
-              <div>
-                <p className="notice__title">{n.text}</p>
-                <p className="notice__sub">{task.title}</p>
-                <button
-                  type="button" className="link"
-                  onClick={() => { dispatch({ type: 'DISMISS_NOTICE', taskId: task.id, userId: user.id }); nav.go('task', { id: task.id }); }}
-                >
-                  Review instructions <Icon name="chevron-right" size={16} />
-                </button>
-              </div>
+        {myNotices.map((n) => (
+          <div className="notice" key={n.id}>
+            <Icon name="bell" size={22} />
+            <div>
+              <p className="notice__title">{n.text}</p>
+              <button type="button" className="link" onClick={() => nav.go('task', { id: n.taskId })}>Review task <Icon name="chevron-right" size={16} /></button>
             </div>
-          );
-        })}
-        {attention.slice(0, 3).map((t) => (<TaskCard key={t.id} task={t} />))}
+          </div>
+        ))}
+        {attention.slice(0, 3).map((t) => (<TaskCard key={t.id} task={t} showDay actions={quick(t)} />))}
         {nothingNeeded && (
           <div className="empty empty--ok">
             <Icon name="check" size={22} strokeWidth={3} />
@@ -92,10 +90,10 @@ export default function Home() {
           <h2 id="next-h">Up next</h2>
           <button type="button" className="link" onClick={() => nav.reset('calendar')}>Calendar</button>
         </div>
-        {upNext.length ? upNext.map((t) => <TaskCard key={t.id} task={t} />) : <p className="muted">No upcoming tasks. Add one below.</p>}
+        {upNext.length ? upNext.map((t) => <TaskCard key={t.id} task={t} showDay />) : <p className="muted">No upcoming tasks. Add one below.</p>}
         {latest && (
           <p className="latest">
-            {state.caregivers.find((c) => c.id === latest.authorId)?.first} {latest.kind === 'completed' ? 'completed a task' : latest.kind === 'assigned' ? 'assigned a task' : latest.kind === 'added' ? 'added a task' : 'shared an update'} · {clockLabel(latest.date, latest.at)}
+            {userById(snap, latest.authorId)?.first} {VERB[latest.kind] ?? 'shared an update'} · {stampLabel(latest.date, latest.at)}
           </p>
         )}
       </section>

@@ -28,6 +28,10 @@ const ICONS = {
   swap: <path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3" />,
   settings: (<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>),
   x: <path d="M18 6L6 18M6 6l12 12" />,
+  trash: (<><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" /></>),
+  copy: (<><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></>),
+  info: (<><circle cx="12" cy="12" r="10" /><path d="M12 16v-4M12 8h.01" /></>),
+  send: <path d="M22 2L11 13M22 2l-7 20-4-9-9-4z" />,
 };
 
 export function Icon({ name, size = 22, strokeWidth = 2, className = '' }) {
@@ -56,15 +60,39 @@ export function Avatar({ person, size = 40 }) {
   );
 }
 
-const STATUS_ICON = { completed: 'check', overdue: 'alert', unassigned: 'user', 'in-progress': 'clock', upcoming: 'clock' };
+const STATUS_ICON = { completed: 'check', overdue: 'alert', cover: 'swap', unassigned: 'user', 'in-progress': 'clock', upcoming: 'clock' };
 
 /** Status is conveyed by icon + word + colour, never colour alone. */
-export function StatusBadge({ status }) {
+export function StatusBadge({ status, label }) {
   return (
     <span className={`badge badge--${status}`}>
       <Icon name={STATUS_ICON[status]} size={14} strokeWidth={2.5} />
-      {STATUS_LABEL[status]}
+      {label ?? STATUS_LABEL[status]}
     </span>
+  );
+}
+
+const DAY_START = 6 * 60;
+const DAY_END = 22 * 60;
+const pct = (min) => `${Math.min(100, Math.max(0, ((min - DAY_START) / (DAY_END - DAY_START)) * 100))}%`;
+const toM = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+
+/** A person's day as a bar from 6 AM to 10 PM: shaded = free, line = the task's time. Decorative; text sits beside it. */
+export function DayTimeline({ windows, marker, large = false }) {
+  return (
+    <div className={`timeline ${large ? 'timeline--lg' : ''}`} aria-hidden="true">
+      <div className="timeline__track">
+        {(windows ?? []).map((w) => (
+          <span key={w.from} className="timeline__free" style={{ left: pct(toM(w.from)), width: `calc(${pct(toM(w.to))} - ${pct(toM(w.from))})` }} />
+        ))}
+        {marker && <span className="timeline__marker" style={{ left: pct(toM(marker)) }} />}
+      </div>
+      {large && (
+        <div className="timeline__ticks">
+          {['6 AM', '9 AM', '12 PM', '3 PM', '6 PM', '9 PM'].map((t) => (<span key={t}>{t}</span>))}
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -39,6 +39,8 @@ export function NavProvider({ children }) {
       },
       /** Switch to a top-level tab (or reset to any root screen). */
       reset: (name, params) => commit([{ name, params }]),
+      /** Replace the whole stack, e.g. replaceAll([{ name: 'home' }, { name: 'task', params }]). */
+      replaceAll: (entries) => commit(entries),
       /** Replace the current screen without growing history. */
       replace: (name, params) => commit([...stack.slice(0, -1), { name, params }], true),
     };

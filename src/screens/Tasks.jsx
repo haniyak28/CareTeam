@@ -1,43 +1,55 @@
 import { useState } from 'react';
 import Page from '../components/Page';
 import TaskCard from '../components/TaskCard';
-import { Button, FilterChips } from '../components/ui';
+import { Button, FilterChips, Segmented } from '../components/ui';
 import { useStore } from '../state/store';
 import { useNav } from '../state/nav';
-import { byDateTime, currentDependent, currentUser, displayStatus, tasksForDependent } from '../lib/selectors';
+import { byDateTime, statusOf, tasksOf } from '../lib/selectors';
+import { relDay } from '../lib/time';
 
+const LABELS = { all: 'All', mine: 'My tasks', unassigned: 'Needs an owner', overdue: 'Overdue' };
 const EMPTY = {
-  all: 'No tasks yet. Add the first one to get started.',
+  all: 'No tasks here. Add the first one to get started.',
   mine: 'You have no tasks right now.',
   unassigned: 'Every task has an owner. Nice work!',
-  completed: 'Nothing has been completed yet.',
   overdue: 'Nothing is overdue.',
 };
 
 export default function Tasks() {
-  const { state } = useStore();
+  const { snap, me, dependent: dep } = useStore();
   const nav = useNav();
-  const user = currentUser(state);
-  const dep = currentDependent(state);
+  const [tab, setTab] = useState('todo');
   const [filter, setFilter] = useState('all');
-  const all = tasksForDependent(state).sort(byDateTime);
+  const all = tasksOf(snap, dep.id).sort(byDateTime);
+  const todo = all.filter((t) => statusOf(t) !== 'completed');
+  const done = all.filter((t) => statusOf(t) === 'completed').sort((a, b) => (b.completedOn + String(b.completedAt).padStart(4, '0')).localeCompare(a.completedOn + String(a.completedAt).padStart(4, '0')));
+
   const tests = {
     all: () => true,
-    mine: (t) => t.assigneeId === user.id,
-    unassigned: (t) => displayStatus(t) === 'unassigned',
-    completed: (t) => t.status === 'completed',
-    overdue: (t) => displayStatus(t) === 'overdue',
+    mine: (t) => t.assigneeId === me.id,
+    unassigned: (t) => ['unassigned', 'cover'].includes(statusOf(t)),
+    overdue: (t) => statusOf(t) === 'overdue',
   };
-  const labels = { all: 'All', mine: 'My tasks', unassigned: 'Unassigned', completed: 'Completed', overdue: 'Overdue' };
-  const options = Object.keys(labels).map((value) => ({ value, label: labels[value], count: all.filter(tests[value]).length }));
-  const list = all.filter(tests[filter]);
+  const list = tab === 'todo' ? todo.filter(tests[filter]) : done;
+  const dates = [...new Set(list.map((t) => (tab === 'todo' ? t.date : t.completedOn)))];
 
   return (
-    <Page title="Care tasks" subtitle={`${dep.first}’s care · ${all.length} ${all.length === 1 ? 'responsibility' : 'responsibilities'}`}>
-      <FilterChips label="Filter tasks" options={options} value={filter} onChange={setFilter} />
-      <section aria-label={`${labels[filter]} tasks`} className="list" aria-live="polite">
-        {list.length ? list.map((t) => <TaskCard key={t.id} task={t} />) : <div className="empty"><p>{EMPTY[filter]}</p></div>}
-      </section>
+    <Page title="Care tasks" subtitle={`${dep.first}’s care · ${todo.length} to do · ${done.length} done`}>
+      <Segmented legend="Show" hideLegend name="tasktab" value={tab} onChange={setTab}
+        options={[{ value: 'todo', label: `To do (${todo.length})` }, { value: 'done', label: `Done (${done.length})` }]} />
+      {tab === 'todo' && (
+        <FilterChips label="Filter tasks" value={filter} onChange={setFilter}
+          options={Object.keys(LABELS).map((value) => ({ value, label: LABELS[value], count: todo.filter(tests[value]).length }))} />
+      )}
+      <div aria-live="polite" className="list">
+        {!list.length && <div className="empty"><p>{tab === 'todo' ? EMPTY[filter] : 'Nothing has been completed yet.'}</p></div>}
+        {dates.map((d) => (
+          <section key={d} className="section" aria-label={`${tab === 'done' ? 'Completed ' : ''}${relDay(d)}`}>
+            <h2 className="eyebrow">{tab === 'done' ? `Completed ${relDay(d)}` : relDay(d)}</h2>
+            {list.filter((t) => (tab === 'todo' ? t.date : t.completedOn) === d).map((t) => <TaskCard key={t.id} task={t} />)}
+          </section>
+        ))}
+      </div>
       <div className="sticky-action"><Button icon="plus" onClick={() => nav.go('addTask')}>Add a task</Button></div>
     </Page>
   );

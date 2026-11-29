@@ -2,26 +2,29 @@ import { useEffect } from 'react';
 import { useStore } from '../state/store';
 import { Icon } from './ui';
 
-/** Always-mounted status region so screen readers announce messages when they appear. */
+/**
+ * Always-mounted live region so confirmations and errors are announced. Sits above the tab bar
+ * (never over controls). Errors use role=alert; confirmations may carry an Undo action.
+ */
 export default function Toast() {
-  const { state, dispatch } = useStore();
-  const message = state.message;
+  const { toast, dismissToast } = useStore();
 
   useEffect(() => {
-    if (!message) return undefined;
-    const id = setTimeout(() => dispatch({ type: 'CLEAR_MESSAGE' }), 9000);
+    if (!toast) return undefined;
+    const id = setTimeout(dismissToast, toast.duration ?? (toast.tone === 'error' ? 12000 : 9000));
     return () => clearTimeout(id);
-  }, [message, dispatch]);
+  }, [toast, dismissToast]);
 
   return (
-    <div className="toast-region" role="status" aria-live="polite" aria-atomic="true">
-      {message && (
-        <div className="toast" key={message.id}>
-          <Icon name="check" size={20} strokeWidth={3} />
-          <span>{message.text}</span>
-          <button type="button" className="toast__close" onClick={() => dispatch({ type: 'CLEAR_MESSAGE' })} aria-label="Dismiss message">
-            <Icon name="x" size={18} />
-          </button>
+    <div className="toast-region" role={toast?.tone === 'error' ? 'alert' : 'status'} aria-live={toast?.tone === 'error' ? 'assertive' : 'polite'} aria-atomic="true">
+      {toast && (
+        <div className={`toast toast--${toast.tone}`} key={toast.id}>
+          <Icon name={toast.tone === 'error' ? 'alert' : toast.tone === 'info' ? 'bell' : 'check'} size={20} strokeWidth={toast.tone === 'ok' ? 3 : 2} />
+          <span>{toast.text}</span>
+          {toast.action && (
+            <button type="button" className="toast__action" onClick={() => { dismissToast(); toast.action.run(); }}>{toast.action.label}</button>
+          )}
+          <button type="button" className="toast__close" onClick={dismissToast} aria-label="Dismiss message"><Icon name="x" size={18} /></button>
         </div>
       )}
     </div>

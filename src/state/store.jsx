@@ -1,171 +1,132 @@
-import { createContext, useContext, useEffect, useMemo, useReducer } from 'react';
-import { initialState, blankDraft, COLORS } from '../data/seed';
-import { TODAY, nowMinutes, formatTime } from '../lib/time';
-import { caregiverById, currentUser, availabilityLabel, isFree } from '../lib/selectors';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createApi } from '../api';
+import { setClock, stampLabel } from '../lib/time';
+import { blankDraft } from '../lib/drafts';
 
 const StoreContext = createContext(null);
-let counter = 100;
-const nextId = (prefix) => `${prefix}-${++counter}`;
-const say = (text) => ({ id: nextId('m'), text });
-
 const TEXT_SIZES = { normal: '100%', large: '118%', xlarge: '136%' };
-
-function readTextSize() {
-  try {
-    const v = window.localStorage.getItem('careteam-text-size');
-    return v && TEXT_SIZES[v] ? v : 'normal';
-  } catch {
-    return 'normal';
-  }
-}
-
-function makeUpdate(state, fields) {
-  return { id: nextId('u'), dependentId: state.dependentId, authorId: state.userId, date: TODAY, at: nowMinutes(), important: false, body: '', ...fields };
-}
-
-function reducer(state, action) {
-  switch (action.type) {
-    case 'SIGN_IN':
-      return { ...state, userId: action.userId };
-    case 'CREATE_ACCOUNT': {
-      const first = action.name.trim().split(/\s+/)[0];
-      const id = nextId('c');
-      const caregiver = {
-        id, name: action.name.trim(), first, role: 'Family caregiver',
-        color: COLORS[state.caregivers.length % COLORS.length],
-      };
-      return {
-        ...state,
-        userId: id,
-        caregivers: [...state.caregivers, caregiver],
-        availability: { ...state.availability, [id]: { status: 'available', from: '09:00', to: '21:00' } },
-        dependents: state.dependents.map((d) => (d.id === 'robert' ? { ...d, circle: [...d.circle, id] } : d)),
-      };
-    }
-    case 'SIGN_OUT':
-      return { ...state, userId: null, draft: null, message: null };
-    case 'SET_DEPENDENT':
-      return { ...state, dependentId: action.id };
-    case 'CLEAR_MESSAGE':
-      return { ...state, message: null };
-
-    case 'SET_DRAFT':
-      return { ...state, draft: { ...(state.draft ?? blankDraft()), ...action.patch } };
-    case 'CLEAR_DRAFT':
-      return { ...state, draft: null };
-
-    case 'ASSIGN': {
-      const task = state.tasks.find((t) => t.id === action.taskId);
-      const assignee = caregiverById(state, action.caregiverId);
-      const actor = currentUser(state);
-      const free = isFree(state.availability[assignee.id], task.time) && task.date === TODAY;
-      const update = makeUpdate(state, {
-        kind: 'assigned',
-        dependentId: task.dependentId,
-        title: `Assigned ${task.title.toLowerCase()} to ${assignee.first}`,
-        body: free ? `${assignee.first} is available at ${formatTime(task.time)}.` : '',
-      });
-      return {
-        ...state,
-        tasks: state.tasks.map((t) => (t.id === task.id ? { ...t, assigneeId: assignee.id } : t)),
-        updates: [update, ...state.updates],
-        notices:
-          assignee.id !== actor.id
-            ? [...state.notices.filter((n) => !(n.taskId === task.id)), { id: nextId('n'), userId: assignee.id, taskId: task.id, text: `${actor.first} assigned you a task` }]
-            : state.notices,
-        message: say(assignee.id === actor.id ? `You are now responsible for “${task.title}”.` : `Assigned to ${assignee.first}. ${assignee.first} has been notified.`),
-      };
-    }
-
-    case 'COMPLETE': {
-      const task = state.tasks.find((t) => t.id === action.taskId);
-      const actor = currentUser(state);
-      const at = nowMinutes();
-      const update = makeUpdate(state, {
-        kind: 'completed',
-        dependentId: task.dependentId,
-        title: `Completed: ${task.title}`,
-        body: action.share ? action.note.trim() : '',
-      });
-      return {
-        ...state,
-        tasks: state.tasks.map((t) =>
-          t.id === task.id
-            ? { ...t, status: 'completed', assigneeId: t.assigneeId ?? actor.id, completedBy: actor.id, completedOn: TODAY, completedAt: at, handoffNote: action.note.trim() }
-            : t,
-        ),
-        updates: [update, ...state.updates],
-        notices: state.notices.filter((n) => n.taskId !== task.id),
-        message: say(action.share ? 'Task completed. Your note was shared with the care team.' : 'Task completed.'),
-      };
-    }
-
-    case 'ADD_TASK': {
-      const d = action.task;
-      const actor = currentUser(state);
-      const task = { id: nextId('t'), dependentId: state.dependentId, notes: [], handoffNote: '', status: 'upcoming', ...d };
-      const assignee = task.assigneeId ? caregiverById(state, task.assigneeId) : null;
-      const update = makeUpdate(state, {
-        kind: 'added',
-        title: `Added a task: ${task.title}`,
-        body: assignee ? `Assigned to ${assignee.first}.` : 'Nobody is assigned yet.',
-      });
-      return {
-        ...state,
-        tasks: [...state.tasks, task],
-        updates: [update, ...state.updates],
-        notices:
-          assignee && assignee.id !== actor.id
-            ? [...state.notices, { id: nextId('n'), userId: assignee.id, taskId: task.id, text: `${actor.first} assigned you a task` }]
-            : state.notices,
-        draft: null,
-        message: say(`Task “${task.title}” added${assignee ? ` and assigned to ${assignee.first}` : ' (unassigned)'}.`),
-      };
-    }
-
-    case 'ADD_UPDATE': {
-      const update = makeUpdate(state, { kind: 'note', title: 'Shared an update', body: action.text.trim(), important: action.important });
-      return { ...state, updates: [update, ...state.updates], message: say('Update shared with the care team.') };
-    }
-
-    case 'SET_AVAILABILITY':
-      return {
-        ...state,
-        availability: { ...state.availability, [action.caregiverId]: action.value },
-        message: say(`Availability saved: ${availabilityLabel(action.value)}.`),
-      };
-
-    case 'DISMISS_NOTICE':
-      return { ...state, notices: state.notices.filter((n) => !(n.taskId === action.taskId && n.userId === action.userId)) };
-
-    case 'RESET':
-      return { ...initialState(), userId: state.userId, message: say('Demo data reset.') };
-
-    default:
-      return state;
-  }
-}
+const ls = {
+  get: (k) => { try { return window.localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { window.localStorage.setItem(k, v); } catch { /* ignore */ } },
+};
+let toastSeq = 0;
 
 export function StoreProvider({ children }) {
-  const [state, dispatch] = useReducer(reducer, undefined, initialState);
-  const [textSize, setTextSizeState] = useReducer((_, v) => v, undefined, readTextSize);
+  const apiRef = useRef(null);
+  const seen = useRef(new Set());
+  const [phase, setPhase] = useState('booting'); // booting | ready | failed
+  const [snap, setSnapState] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [depId, setDepIdState] = useState(() => ls.get('careteam.dependent'));
+  const [draft, setDraftState] = useState(null);
+  const [online, setOnline] = useState(true);
+  const [textSize, setTextSizeState] = useState(() => (TEXT_SIZES[ls.get('careteam-text-size')] ? ls.get('careteam-text-size') : 'normal'));
+  const [, setTick] = useState(0);
 
+  useEffect(() => { document.documentElement.style.fontSize = TEXT_SIZES[textSize]; }, [textSize]);
+  useEffect(() => { const id = setInterval(() => setTick((t) => t + 1), 30000); return () => clearInterval(id); }, []);
+
+  const say = useCallback((text, opts = {}) => setToast({ id: ++toastSeq, text, tone: 'ok', ...opts }), []);
+  const dismissToast = useCallback(() => setToast(null), []);
+
+  /** Store a fresh snapshot; optionally announce notifications that arrived from other people. */
+  const adopt = useCallback((next, { announce = false } = {}) => {
+    if (next) {
+      setClock(next.clock);
+      const fresh = next.notifications.filter((n) => !n.read && !seen.current.has(n.id));
+      next.notifications.forEach((n) => seen.current.add(n.id));
+      if (announce && fresh.length) say(fresh[0].text, { tone: 'info' });
+    } else seen.current = new Set();
+    setSnapState(next);
+  }, [say]);
+
+  // ---- boot: choose server or in-browser backend, restore the session
   useEffect(() => {
-    document.documentElement.style.fontSize = TEXT_SIZES[textSize];
-  }, [textSize]);
+    let alive = true;
+    (async () => {
+      try {
+        const api = await createApi();
+        apiRef.current = api;
+        const restored = await api.restore();
+        if (!alive) return;
+        adopt(restored);
+        setPhase('ready');
+      } catch (e) {
+        if (alive) setPhase('failed');
+      }
+    })();
+    return () => { alive = false; };
+  }, [adopt]);
 
-  const value = useMemo(
-    () => ({
-      state,
-      dispatch,
-      textSize,
-      setTextSize: (v) => {
-        setTextSizeState(v);
-        try { window.localStorage.setItem('careteam-text-size', v); } catch { /* storage unavailable */ }
-      },
-    }),
-    [state, textSize],
-  );
+  // ---- live sync while signed in
+  const userId = snap?.me.id;
+  useEffect(() => {
+    const api = apiRef.current;
+    if (!userId || !api) return undefined;
+    let timer;
+    const onChange = () => {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        try { adopt(await api.refresh(), { announce: true }); setOnline(true); } catch (e) { if (e.status === 401) adopt(null); }
+      }, 150);
+    };
+    const stop = api.subscribe(onChange, (s) => { setOnline(s === 'online'); if (s === 'online') onChange(); });
+    return () => { clearTimeout(timer); stop(); };
+  }, [userId, adopt]);
+
+  const api = () => apiRef.current;
+
+  const signIn = useCallback(async (email, password) => {
+    try { adopt(await api().login(email, password)); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
+  }, [adopt]);
+  const signUp = useCallback(async (fields) => {
+    try { adopt(await api().register(fields)); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
+  }, [adopt]);
+  const signOut = useCallback(async () => {
+    try { await api().logout(); } catch { /* already gone */ }
+    adopt(null); setDraftState(null); setToast(null);
+  }, [adopt]);
+
+  /** Run a backend command. Never throws: resolves { ok, data, error }. Errors are shown as a toast. */
+  const run = useCallback(async (type, payload, { success, undo } = {}) => {
+    try {
+      const { data, state } = await api().command(type, payload);
+      adopt(state);
+      if (success) {
+        const text = typeof success === 'function' ? success(data) : success;
+        say(text, undo ? { action: { label: 'Undo', run: undo(data) }, duration: 12000 } : {});
+      }
+      return { ok: true, data };
+    } catch (e) {
+      if (e.status === 401) { adopt(null); say('Your session ended. Please sign in again.', { tone: 'error' }); }
+      else say(e.message, { tone: 'error' });
+      return { ok: false, error: e.message };
+    }
+  }, [adopt, say]);
+
+  const resetDemo = useCallback(async () => {
+    try { await api().resetDemo(); adopt(await api().refresh()); say('Demo data reset.'); } catch (e) { say(e.message, { tone: 'error' }); }
+  }, [adopt, say]);
+
+  const switchUser = useCallback(async (email) => {
+    const res = await signIn(email, 'careteam');
+    if (!res.ok) say(res.error, { tone: 'error' });
+    return res;
+  }, [signIn, say]);
+
+  const setDependentId = useCallback((id) => { setDepIdState(id); ls.set('careteam.dependent', id); }, []);
+  const dependent = snap?.dependents.find((d) => d.id === depId) ?? snap?.dependents[0] ?? null;
+
+  const setDraft = useCallback((patch) => setDraftState((d) => (patch === null ? null : { ...(d ?? blankDraft()), ...patch })), []);
+  const setTextSize = useCallback((v) => { setTextSizeState(v); ls.set('careteam-text-size', v); }, []);
+
+  const value = useMemo(() => ({
+    phase, mode: apiRef.current?.mode, modeLabel: apiRef.current?.label, online,
+    snap, me: snap?.me ?? null, dependent, setDependentId,
+    toast, say, dismissToast, draft, setDraft, textSize, setTextSize,
+    signIn, signUp, signOut, run, resetDemo, switchUser, stampLabel,
+  }), [phase, online, snap, dependent, setDependentId, toast, say, dismissToast, draft, setDraft, textSize, setTextSize, signIn, signUp, signOut, run, resetDemo, switchUser]);
+
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
 

@@ -3,25 +3,27 @@ import Page from '../components/Page';
 import { Button, Checkbox, Icon, TextField } from '../components/ui';
 import { useStore } from '../state/store';
 import { useNav } from '../state/nav';
-import { currentUser, dependentById } from '../lib/selectors';
-import { formatMinutes, nowMinutes } from '../lib/time';
+import { circleOf, depById } from '../lib/selectors';
+import { formatMinutes, now } from '../lib/time';
 
 export default function CompleteTask() {
-  const { state, dispatch } = useStore();
+  const { snap, me, run } = useStore();
   const nav = useNav();
-  const user = currentUser(state);
-  const task = state.tasks.find((t) => t.id === nav.params.id);
+  const task = snap.tasks.find((t) => t.id === nav.params.id);
   const [note, setNote] = useState('');
   const [share, setShare] = useState(true);
   if (!task) return null;
-  const dep = dependentById(state, task.dependentId);
-  const others = dep.circle.filter((id) => id !== user.id).map((id) => state.caregivers.find((c) => c.id === id)?.first).filter(Boolean);
+  const dep = depById(snap, task.dependentId);
+  const others = circleOf(snap, dep).filter((c) => c.id !== me.id).map((c) => c.first);
   const list = others.length > 1 ? `${others.slice(0, -1).join(', ')} and ${others[others.length - 1]}` : others[0] ?? 'the care team';
 
-  function submit(e) {
+  async function submit(e) {
     e.preventDefault();
-    dispatch({ type: 'COMPLETE', taskId: task.id, note, share });
-    nav.reset('home');
+    const res = await run('completeTask', { id: task.id, note, share }, {
+      success: (d) => d.summary,
+      undo: () => () => run('undoComplete', { id: task.id }, { success: 'Undone. The task is open again.' }),
+    });
+    if (res.ok) nav.replaceAll([{ name: 'tasks' }, { name: 'task', params: { id: task.id } }]);
   }
 
   return (
@@ -31,21 +33,17 @@ export default function CompleteTask() {
         <div>
           <p className="summary-card__title">{task.title}</p>
           <p>{dep.name}</p>
-          <p>Completing as {user.first} · Today, {formatMinutes(nowMinutes())}</p>
+          <p>Completing as {me.first} · Today, {formatMinutes(now().minutes)}</p>
         </div>
       </div>
       <form onSubmit={submit} className="stack stack--lg">
-        <TextField
-          label="Add a handoff note" multiline rows={5}
-          hint="Let everyone know what was done and where to find anything they might need."
-          placeholder="e.g. Collected both refills. Left them in Dad’s kitchen cabinet."
-          value={note} onChange={(e) => setNote(e.target.value)}
-        />
+        <TextField label="Add a handoff note" multiline rows={5} hint="Let everyone know what was done and where to find anything they might need."
+          placeholder="e.g. Collected both refills. Left them in Dad’s kitchen cabinet." value={note} onChange={(e) => setNote(e.target.value)} />
         <Checkbox checked={share} onChange={(e) => setShare(e.target.checked)}>Share with {list}</Checkbox>
         <p className="muted">The task will be marked completed{share ? ', and your note will appear in everyone’s updates' : '. Your note stays on the task only'}.</p>
         <div className="stack">
           <Button type="submit">Complete &amp; share note</Button>
-          <Button variant="secondary" onClick={() => nav.back()}>Back to task</Button>
+          <Button variant="secondary" onClick={nav.back}>Back to task</Button>
         </div>
       </form>
     </Page>

@@ -1,76 +1,77 @@
 import { useState } from 'react';
 import Page from '../components/Page';
+import ErrorSummary, { focusField } from '../components/ErrorSummary';
 import { Avatar, Button, Icon, SelectField, Segmented, TextField } from '../components/ui';
 import { useStore } from '../state/store';
 import { useNav } from '../state/nav';
-import { blankDraft, CATEGORIES, REPEATS } from '../data/seed';
-import { caregiverById, currentDependent } from '../lib/selectors';
+import { blankDraft } from '../lib/drafts';
+import { userById, roleIn } from '../lib/selectors';
+import { CATEGORIES, REPEATS } from '../../shared/engine.js';
 
+/** Add a task (state kept in the shared draft so it survives the assign screen) or edit one (params.id). */
 export default function AddTask() {
-  const { state, dispatch } = useStore();
+  const { snap, dependent: dep, draft, setDraft, run } = useStore();
   const nav = useNav();
-  const dep = currentDependent(state);
-  const draft = state.draft ?? blankDraft();
+  const editing = nav.params.id ? snap.tasks.find((t) => t.id === nav.params.id) : null;
+  const [local, setLocal] = useState(() => (editing ? { title: editing.title, description: editing.description, category: editing.category, date: editing.date, time: editing.time, by: editing.by, instructions: editing.instructions, repeat: editing.repeat } : null));
   const [errors, setErrors] = useState({});
-  const set = (patch) => dispatch({ type: 'SET_DRAFT', patch });
-  const assignee = draft.assigneeId ? caregiverById(state, draft.assigneeId) : null;
+  const v = editing ? local : draft ?? blankDraft();
+  const set = (patch) => (editing ? setLocal((x) => ({ ...x, ...patch })) : setDraft(patch));
+  const assignee = !editing && v.assigneeId ? userById(snap, v.assigneeId) : null;
 
-  function save(e) {
+  async function save(e) {
     e.preventDefault();
     const next = {};
-    if (!draft.title.trim()) next.title = 'Give the task a short title.';
-    if (!draft.date) next.date = 'Choose a date.';
-    if (!draft.time) next.time = 'Choose a time.';
+    if (!v.title.trim()) next.title = 'Give the task a short title.';
+    if (!v.date) next.date = 'Choose a date.';
+    if (!v.time) next.time = 'Choose a time.';
     setErrors(next);
-    const first = Object.keys(next)[0];
-    if (first) {
-      document.getElementById(`task-${first}`)?.focus();
+    if (Object.keys(next).length) return focusField('task', next);
+    if (editing) {
+      const res = await run('updateTask', { id: editing.id, ...v, title: v.title.trim() }, { success: 'Task updated.' });
+      if (res.ok) nav.back();
       return;
     }
-    dispatch({ type: 'ADD_TASK', task: { ...draft, title: draft.title.trim() } });
-    nav.reset('tasks');
+    const res = await run('addTask', { ...v, title: v.title.trim(), dependentId: dep.id, assigneeId: v.assigneeId ?? null }, {
+      success: assignee ? `Task added. ${assignee.first} will be notified.` : 'Task added. Your care circle can see it needs an owner.',
+    });
+    if (res.ok) { setDraft(null); nav.reset('tasks'); }
   }
 
-  const errorList = Object.entries(errors);
   return (
-    <Page title="Add a task" subtitle="A few details keep everyone in sync." back>
+    <Page title={editing ? 'Edit task' : 'Add a task'} subtitle={editing ? undefined : 'A few details keep everyone in sync.'} back>
       <form onSubmit={save} noValidate className="stack stack--lg">
-        {errorList.length > 0 && (
-          <div className="error-summary" role="alert">
-            <strong>Please fix {errorList.length === 1 ? 'one thing' : `${errorList.length} things`}:</strong>
-            <ul>{errorList.map(([k, m]) => (<li key={k}><a href={`#task-${k}`} onClick={(e) => { e.preventDefault(); document.getElementById(`task-${k}`)?.focus(); }}>{m}</a></li>))}</ul>
-          </div>
-        )}
-        <TextField id="task-title" label="Task title" placeholder="e.g. Prescription pickup" value={draft.title} onChange={(e) => set({ title: e.target.value })} error={errors.title} autoComplete="off" />
-        <TextField label="Description" multiline rows={2} placeholder="e.g. Collect Robert’s monthly refills" value={draft.description} onChange={(e) => set({ description: e.target.value })} />
-
+        <ErrorSummary errors={errors} prefix="task" />
+        <TextField id="task-title" label="Task title" placeholder="e.g. Prescription pickup" value={v.title} onChange={(e) => set({ title: e.target.value })} error={errors.title} autoComplete="off" />
+        <TextField label="Description" multiline rows={2} placeholder="e.g. Collect Robert’s monthly refills" value={v.description} onChange={(e) => set({ description: e.target.value })} />
         <div className="field">
           <span className="label">For</span>
           <div className="static-row"><Avatar person={dep} size={32} /><span>{dep.name}</span>
-            <button type="button" className="link" onClick={() => nav.go('dependents')}>Change</button>
+            {!editing && <button type="button" className="link" onClick={() => nav.go('dependents')}>Change</button>}
           </div>
         </div>
-        <SelectField label="Category" options={CATEGORIES} value={draft.category} onChange={(e) => set({ category: e.target.value })} />
-
+        <SelectField label="Category" options={CATEGORIES} value={v.category} onChange={(e) => set({ category: e.target.value })} />
         <div className="row">
-          <TextField id="task-date" label="Date" type="date" value={draft.date} onChange={(e) => set({ date: e.target.value })} error={errors.date} />
-          <TextField id="task-time" label="Time" type="time" value={draft.time} onChange={(e) => set({ time: e.target.value })} error={errors.time} />
+          <TextField id="task-date" label="Date" type="date" value={v.date} onChange={(e) => set({ date: e.target.value })} error={errors.date} />
+          <TextField id="task-time" label="Time" type="time" value={v.time} onChange={(e) => set({ time: e.target.value })} error={errors.time} />
         </div>
-        <Segmented legend="The time means" name="by" value={draft.by} onChange={(v) => set({ by: v })} options={[{ value: true, label: 'Due by' }, { value: false, label: 'Starts at' }]} />
+        <Segmented legend="The time means" name="by" value={v.by} onChange={(x) => set({ by: x })} options={[{ value: true, label: 'Due by' }, { value: false, label: 'Starts at' }]} />
 
-        <div className="field">
-          <span className="label" id="assign-label">Assign to</span>
-          <button type="button" className="select-like" aria-labelledby="assign-label assign-value" onClick={() => nav.go('availability', { mode: 'draft' })}>
-            {assignee ? <Avatar person={assignee} size={32} /> : <Icon name="users" size={22} />}
-            <span id="assign-value">{assignee ? `${assignee.first} · ${assignee.role}` : 'Choose a caregiver'}</span>
-            <Icon name="chevron-right" size={20} />
-          </button>
-          <p className="field__hint field__hint--after">You’ll see who’s free at this time. You can also leave it unassigned for now.</p>
-        </div>
+        {!editing && (
+          <div className="field">
+            <span className="label" id="assign-label">Assign to</span>
+            <button type="button" className="select-like" aria-labelledby="assign-label assign-value" onClick={() => nav.go('availability', { mode: 'draft' })}>
+              {assignee ? <Avatar person={assignee} size={32} /> : <Icon name="users" size={22} />}
+              <span id="assign-value">{assignee ? `${assignee.first} · ${roleIn(dep, assignee.id)}` : 'Choose a caregiver'}</span>
+              <Icon name="chevron-right" size={20} />
+            </button>
+            <p className="field__hint field__hint--after">You’ll see who’s free at this time. You can also leave it unassigned for now.</p>
+          </div>
+        )}
 
-        <TextField label="Instructions" multiline rows={3} placeholder="Pharmacy, refills and pickup details…" value={draft.instructions} onChange={(e) => set({ instructions: e.target.value })} />
-        <SelectField label="Repeat" options={REPEATS} value={draft.repeat} onChange={(e) => set({ repeat: e.target.value })} />
-        <Button type="submit">Save task</Button>
+        <TextField label="Instructions" multiline rows={3} placeholder="Pharmacy, refills and pickup details…" value={v.instructions} onChange={(e) => set({ instructions: e.target.value })} />
+        <SelectField label="Repeat" options={REPEATS} value={v.repeat} onChange={(e) => set({ repeat: e.target.value })} />
+        <Button type="submit">{editing ? 'Save changes' : 'Save task'}</Button>
       </form>
     </Page>
   );

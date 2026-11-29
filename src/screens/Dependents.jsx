@@ -1,34 +1,32 @@
-import Page from '../components/Page';
 import { Avatar, Button, Icon } from '../components/ui';
+import Page from '../components/Page';
 import { useStore } from '../state/store';
 import { useNav } from '../state/nav';
 
 export default function Dependents() {
-  const { state, dispatch } = useStore();
+  const { snap, dependent, setDependentId } = useStore();
   const nav = useNav();
-  const fromProfile = nav.params.from === 'profile';
-  const selected = state.dependentId;
   return (
-    <Page title="Your dependents" subtitle="Keep each person’s care in its own space." back>
+    <Page title="Care spaces" subtitle="Keep each person’s care in its own space." back>
       <fieldset className="radio-cards">
         <legend className="sr-only">Choose who you are caring for</legend>
-        {state.dependents.map((d) => (
-          <label key={d.id} className={`radio-card ${selected === d.id ? 'is-selected' : ''}`}>
-            <input type="radio" name="dependent" checked={selected === d.id} onChange={() => dispatch({ type: 'SET_DEPENDENT', id: d.id })} />
+        {snap.dependents.map((d) => (
+          <label key={d.id} className={`radio-card ${dependent.id === d.id ? 'is-selected' : ''}`}>
+            <input type="radio" name="dependent" checked={dependent.id === d.id} onChange={() => setDependentId(d.id)} />
             <Avatar person={d} size={48} />
             <span className="radio-card__text">
               <span className="radio-card__name">{d.name}</span>
-              <span className="radio-card__sub">{d.id === 'robert' ? `${d.short} · Care circle of ${d.circle.length}` : `${d.short} · ${d.age} years old`}</span>
-              <span className="radio-card__sub">{d.id === 'robert' ? 'Tasks, calendar and updates for Robert' : 'Separate tasks, calendar and care information'}</span>
-              {selected === d.id && <span className="badge badge--selected"><Icon name="check" size={14} strokeWidth={3} />Currently selected</span>}
+              <span className="radio-card__sub">{d.relation}{d.age != null ? ` · ${d.age} years old` : ''} · Care circle of {d.members.length}</span>
+              {dependent.id === d.id && <span className="badge badge--selected"><Icon name="check" size={14} strokeWidth={3} />Currently selected</span>}
             </span>
           </label>
         ))}
       </fieldset>
-      <p className="muted">Care details stay separate for each person. Choose a profile to see their care information.</p>
+      <p className="muted">Tasks, calendar and updates are separate for each person.</p>
       <div className="stack">
-        <Button onClick={() => nav.reset('home')}>Continue with {state.dependents.find((d) => d.id === selected).first}</Button>
-        <Button variant="secondary" onClick={() => nav.back()}>{fromProfile ? 'Back to profile' : 'Back'}</Button>
+        <Button onClick={() => nav.reset('home')}>Continue with {dependent.first}</Button>
+        <Button variant="secondary" icon="plus" onClick={() => nav.go('createSpace')}>Create a care space</Button>
+        <Button variant="secondary" icon="users" onClick={() => nav.go('joinSpace')}>Join with an invite code</Button>
       </div>
     </Page>
   );
