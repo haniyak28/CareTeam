@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyCommand, DomainError, freeAt, registerUser, seedDb, taskStatus, viewFor } from '../shared/engine.js';
+import { applyCommand, availabilityFor, busyBlocks, DomainError, freeAt, taskSpan, windowsMinusBlocks, registerUser, seedDb, taskStatus, viewFor } from '../shared/engine.js';
 import { clockNow } from '../shared/time.js';
 
 const TODAY = '2026-06-16';
@@ -35,7 +35,7 @@ test('assign: status changes immediately and the assignee is notified', () => {
   const inbox = viewFor(db, 'u_ahmed', NOW).notifications;
   assert.equal(inbox.length, 1);
   assert.match(inbox[0].text, /Sarah assigned you/);
-  assert.match(db.updates[0].body, /Ahmed is free at 5:00 PM/);
+  assert.match(db.updates[0].body, /Ahmed is free 4:00 PM to 5:00 PM/);
 });
 
 test('assign: cannot assign someone outside the care circle', () => {
@@ -221,4 +221,43 @@ test('tasks can have a start time, a due-by time, or both', () => {
   assert.equal(freeAt(db, 'u_ahmed', TODAY, '16:00'), 'free');
   assert.equal(freeAt(db, 'u_ahmed', TODAY, '16:00', '18:00'), 'busy');
   assert.equal(freeAt(db, 'u_ahmed', TODAY, '15:30', '16:30'), 'free');
+});
+
+test('availability follows tasks: owned tasks block time, manual windows are untouched', () => {
+  const db = fresh();
+  const D = '2026-07-30'; // a day with no seed tasks
+  // Ahmed saved 14:00-18:00 today. Give him a 15:00-16:00 task (start-only = about an hour) and a 17:00 due-by task (16:00-17:00).
+  db.availability.u_ahmed = { [D]: [{ from: '14:00', to: '18:00' }] };
+  const a = run(db, 'sarah', 'addTask', { dependentId: 'd_robert', title: 'Walk', date: D, time: '15:00', by: false, assigneeId: 'u_ahmed' }).data.id;
+  assert.deepEqual(taskSpan(db.tasks.find((t) => t.id === a)), { from: '15:00', to: '16:00' });
+  const blocks = busyBlocks(db.tasks, 'u_ahmed', D);
+  assert.deepEqual(blocks.map((b) => [b.from, b.to, b.title]), [['15:00', '16:00', 'Walk']]);
+  assert.deepEqual(windowsMinusBlocks(db.availability.u_ahmed[D], blocks), [{ from: '14:00', to: '15:00' }, { from: '16:00', to: '18:00' }]);
+  assert.deepEqual(db.availability.u_ahmed[D], [{ from: '14:00', to: '18:00' }]); // saved windows unchanged
+  // a clash is 'busy' even though the saved window covers it; touching edges do not clash
+  assert.equal(availabilityFor(db.availability.u_ahmed[D], blocks, '15:30', '16:30').status, 'busy');
+  assert.equal(availabilityFor(db.availability.u_ahmed[D], blocks, '16:00', '17:00').status, 'free');
+  // ...even with no saved availability
+  assert.equal(availabilityFor(undefined, blocks, '15:30', '16:30').status, 'busy');
+  assert.equal(availabilityFor(undefined, blocks, '17:00', '18:00').status, 'unknown');
+  // reassigning the same task is not blocked by its own time
+  assert.equal(freeAt(db, 'u_ahmed', D, '15:00', '16:00', a), 'free');
+  assert.equal(freeAt(db, 'u_ahmed', D, '15:00', '16:00'), 'busy');
+  // completed tasks free the time again
+  run(db, 'ahmed', 'completeTask', { id: a });
+  assert.equal(busyBlocks(db.tasks, 'u_ahmed', D).length, 0);
+});
+
+test('snapshot shares busy blocks with peers, hiding private task details', () => {
+  const db = fresh();
+  run(db, 'ahmed', 'addTask', { title: 'Private appt', date: TODAY, time: '10:00', by: false, personal: true });
+  const sarahView = viewFor(db, 'u_sarah', NOW);
+  const blocks = sarahView.busy.u_ahmed[TODAY];
+  const priv = blocks.find((b) => b.from === '10:00');
+  assert.ok(priv, 'the time is shared so Sarah can see Ahmed is busy');
+  assert.equal(priv.title, null);
+  assert.equal(priv.taskId, null);
+  assert.ok(!sarahView.tasks.some((t) => t.title === 'Private appt'));
+  const own = viewFor(db, 'u_ahmed', NOW).busy.u_ahmed[TODAY].find((b) => b.from === '10:00');
+  assert.equal(own.title, 'Private appt');
 });

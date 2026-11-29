@@ -365,3 +365,4 @@ input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: var(--
 .empty-hero .logo { margin-bottom: 4px; }
 .segmented--tabs .segmented__opt span { min-height: 48px; }
 .task-card__time .task-card__due { color: var(--primary-dark); margin-top: 2px; }
+.timeline__block { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(45deg, #8a5a00 0 4px, #f6d98f 4px 8px); }

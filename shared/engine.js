@@ -83,7 +83,57 @@ export function windowStatus(windows, hhmm, endHhmm) {
   const end = endHhmm ? toMin(endHhmm) : start; // a task with a start and a due time needs the whole span
   return windows.some((w) => start >= toMin(w.from) && end <= toMin(w.to)) ? 'free' : 'busy';
 }
-export const freeAt = (db, userId, dateStr, hhmm, endHhmm) => windowStatus(db.availability?.[userId]?.[dateStr], hhmm, endHhmm);
+
+// ---- availability that follows the person's tasks
+/** A task with only one time is assumed to occupy about this long (before a due-by time, after a start time). */
+export const TASK_BLOCK_MIN = 60;
+const clampDay = (m) => Math.min(Math.max(m, 0), 24 * 60 - 1);
+/** The span of the day a task occupies: start to due when both are given, otherwise ~1 hour next to the single time. */
+export function taskSpan(task) {
+  const t = toMin(task.time);
+  if (task.dueTime) return { from: task.time, to: task.dueTime };
+  if (task.by) return { from: minToHHMM(clampDay(t - TASK_BLOCK_MIN)), to: task.time };
+  return { from: task.time, to: minToHHMM(clampDay(t + TASK_BLOCK_MIN)) };
+}
+const overlaps = (a, b) => toMin(a.from) < toMin(b.to) && toMin(b.from) < toMin(a.to);
+
+/** Busy blocks for one person on one date, from the open tasks they own: [{ from, to, taskId, title }]. */
+export function busyBlocks(tasks, userId, dateStr, { visible } = {}) {
+  return tasks
+    .filter((t) => t.assigneeId === userId && t.date === dateStr && t.state !== 'done')
+    .map((t) => ({ ...taskSpan(t), taskId: !visible || visible(t) ? t.id : null, title: !visible || visible(t) ? t.title : null }))
+    .sort((a, b) => toMin(a.from) - toMin(b.from));
+}
+
+/** Their saved free windows with the time their tasks take removed. `null` when they have shared nothing. */
+export function windowsMinusBlocks(windows, blocks) {
+  if (!windows) return null;
+  let out = windows.map((w) => ({ from: w.from, to: w.to }));
+  for (const b of blocks) {
+    out = out.flatMap((w) => {
+      if (!overlaps(w, b)) return [w];
+      const parts = [];
+      if (toMin(w.from) < toMin(b.from)) parts.push({ from: w.from, to: b.from });
+      if (toMin(b.to) < toMin(w.to)) parts.push({ from: b.to, to: w.to });
+      return parts;
+    });
+  }
+  return out;
+}
+
+/**
+ * Can this person take something spanning from..to? Clashing with a task they already own is a definite
+ * 'busy' (even if they never shared availability). Otherwise their saved windows decide.
+ * Returns { status: 'free' | 'busy' | 'unknown', clash: block | null }.
+ */
+export function availabilityFor(windows, blocks, from, to, ignoreTaskId = null) {
+  const clash = blocks.find((b) => (b.taskId === null || b.taskId !== ignoreTaskId) && overlaps({ from, to }, b)) ?? null;
+  if (clash) return { status: 'busy', clash };
+  return { status: windowStatus(windows, from, to), clash: null };
+}
+
+export const freeAt = (db, userId, dateStr, hhmm, endHhmm, ignoreTaskId = null) =>
+  availabilityFor(db.availability?.[userId]?.[dateStr], busyBlocks(db.tasks, userId, dateStr), hhmm, endHhmm ?? hhmm, ignoreTaskId).status;
 
 // ---------------------------------------------------------------- feed + notifications
 function pushUpdate(db, now, fields) {
@@ -216,7 +266,18 @@ export function viewFor(db, userId, nowMs = Date.now()) {
     updates: db.updates.filter((u) => depIds.has(u.dependentId)).slice(0, 200),
     notifications: db.notifications.filter((n) => n.userId === userId).slice(0, 60),
     availability,
+    // Each peer's task-driven busy time per date. Titles are only included for tasks this person may see.
+    busy: busyFor(db, [...peers], (t) => (t.dependentId ? depIds.has(t.dependentId) : t.createdBy === userId)),
   };
+}
+
+function busyFor(db, userIds, canSee) {
+  const out = {};
+  for (const id of userIds) {
+    const dates = [...new Set(db.tasks.filter((t) => t.assigneeId === id && t.state !== 'done').map((t) => t.date))];
+    for (const d of dates) (out[id] ??= {})[d] = busyBlocks(db.tasks, id, d, { visible: canSee });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- commands
@@ -391,9 +452,10 @@ const COMMANDS = {
     task.assigneeId = to;
     task.coverRequest = null;
     if (to) {
-      const status = freeAt(db, to, task.date, task.time, task.dueTime);
-      const span = task.dueTime ? `${formatTime(task.time)} to ${formatTime(task.dueTime)}` : `at ${formatTime(task.time)}`;
-      const body = status === 'free' ? `${first(db, to)} is free ${span}.` : status === 'busy' ? `${first(db, to)} said they are not free ${span}.` : '';
+      const span = taskSpan(task);
+      const status = freeAt(db, to, task.date, span.from, span.to, task.id);
+      const when = `${formatTime(span.from)} to ${formatTime(span.to)}`;
+      const body = status === 'free' ? `${first(db, to)} is free ${when}.` : status === 'busy' ? `${first(db, to)} is not free ${when}.` : '';
       pushUpdate(db, now, { dependentId: dep.id, authorId: a, kind: 'assigned', taskId: task.id, title: `${prev ? 'Reassigned' : 'Assigned'} ${task.title.toLowerCase()} to ${first(db, to)}`, body });
       notify(db, now, a, [to], { kind: 'assigned', taskId: task.id, dependentId: dep.id, text: `${first(db, a)} assigned you “${task.title}”.` });
     } else {

@@ -32,6 +32,8 @@ JSON over HTTP. All routes are defined once in [`shared/endpoints.js`](../shared
 }
 ```
 
+`busy` lists, for each person in your circles, the time their open tasks take on each date: `{ "u_ahmed": { "2026-11-29": [{ "from": "15:00", "to": "16:00", "taskId": "t_…", "title": "Drive to clinic" }] } }`. `taskId` and `title` are `null` for tasks you cannot see (another person's private task, or a care space you are not in), so the time is shared but not the details. A caregiver's free time is `availability` minus `busy`.
+
 Task status (overdue, cover needed, unassigned…) is **derived** from the clock and the fields above, never stored, so it cannot go stale.
 
 ## Commands

@@ -78,12 +78,15 @@ const pct = (min) => `${Math.min(100, Math.max(0, ((min - DAY_START) / (DAY_END 
 const toM = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
 
 /** A person's day as a bar from 6 AM to 10 PM: shaded = free, line = the task's time. Decorative; text sits beside it. */
-export function DayTimeline({ windows, marker, marker2, large = false }) {
+export function DayTimeline({ windows, blocks, marker, marker2, large = false }) {
   return (
     <div className={`timeline ${large ? 'timeline--lg' : ''}`} aria-hidden="true">
       <div className="timeline__track">
         {(windows ?? []).map((w) => (
           <span key={w.from} className="timeline__free" style={{ left: pct(toM(w.from)), width: `calc(${pct(toM(w.to))} - ${pct(toM(w.from))})` }} />
+        ))}
+        {(blocks ?? []).map((b) => (
+          <span key={`${b.from}-${b.to}`} className="timeline__block" style={{ left: pct(toM(b.from)), width: `calc(${pct(toM(b.to))} - ${pct(toM(b.from))})` }} />
         ))}
         {marker && <span className="timeline__marker" style={{ left: pct(toM(marker)) }} />}
         {marker2 && <span className="timeline__marker" style={{ left: pct(toM(marker2)) }} />}

@@ -40,7 +40,8 @@ Sign in with **Continue as Sarah / Ahmed / Emily** (password `careteam` if you t
 5. **Robert's profile** → circle, invite code, **Edit**. **Care spaces** → create a space or join Lily's with code `LILY2026` (Emily is not in that space, so she never sees it).
 6. **Add a task → Just me** for something private like “Take a walk”. Only you can see it.
 7. In **Add a task**, open **Category → + New category…** and make your own (for example “Exercise”).
-8. **Your profile** → text size, view as another caregiver, reset demo data.
+8. Give Ahmed a task at 3 PM, then try to assign him another at 3:30 PM: he shows as **Busy: …**. **Your profile → My availability** shows his tasks and what is left of his free time.
+9. **Your profile** → text size, view as another caregiver, reset demo data.
 
 **Accounts are saved.** Create an account and you can sign in again later with the same email and password. With the server, accounts live in `data/careteam.db`. In no-server mode they live in that browser's storage (so a different browser or device won't know them). Neither the new-day refresh nor **Reset demo data** removes accounts, the care spaces they created, or their personal tasks. Only the sample data is refreshed.
 

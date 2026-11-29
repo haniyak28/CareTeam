@@ -3,7 +3,7 @@ import Page from '../components/Page';
 import { Avatar, Button, Icon, Segmented, TextField } from '../components/ui';
 import { useStore } from '../state/store';
 import { useNav } from '../state/nav';
-import { availabilityLabel, windowsFor } from '../lib/selectors';
+import { availabilityLabel, blocksFor, effectiveWindows } from '../lib/selectors';
 import { today } from '../lib/time';
 
 const DEMO = [['Sarah', 'sarah@careteam.app'], ['Ahmed', 'ahmed@careteam.app'], ['Emily', 'emily@careteam.app']];
@@ -48,7 +48,7 @@ export default function Me() {
       <section className="section" aria-labelledby="my-links-h">
         <h2 id="my-links-h">Your time</h2>
         <div className="info-card">
-          <div className="info-row"><span className="info-row__icon"><Icon name="clock" size={20} /></span><div><span className="info-row__label">My availability today</span><span>{availabilityLabel(windowsFor(snap, me.id, today()))}</span></div></div>
+          <div className="info-row"><span className="info-row__icon"><Icon name="clock" size={20} /></span><div><span className="info-row__label">My availability today</span><span>{blocksFor(snap, me.id, today()).length ? `${availabilityLabel(effectiveWindows(snap, me.id, today()))} (after your tasks)` : availabilityLabel(effectiveWindows(snap, me.id, today()))}</span></div></div>
         </div>
         <Button variant="secondary" icon="clock" onClick={() => nav.go('myAvailability')}>Edit my availability</Button>
         <Button variant="secondary" icon="bell" onClick={() => nav.go('notifications')}>Notifications{unread ? ` (${unread} unread)` : ''}</Button>

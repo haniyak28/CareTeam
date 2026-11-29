@@ -1,7 +1,7 @@
-import { taskStatus, windowStatus } from '../../shared/engine.js';
+import { availabilityFor, taskSpan, taskStatus, windowStatus, windowsMinusBlocks } from '../../shared/engine.js';
 import { formatTime, now, relDay, stamp } from './time';
 
-export { windowStatus };
+export { availabilityFor, taskSpan, windowStatus, windowsMinusBlocks };
 
 export const userById = (snap, id) => snap.users.find((u) => u.id === id);
 export const depById = (snap, id) => snap.dependents.find((d) => d.id === id);
@@ -51,6 +51,11 @@ export function ownerLine(snap, task) {
 }
 
 export const windowsFor = (snap, userId, date) => snap.availability?.[userId]?.[date];
+/** Time already taken by the person's open tasks that day: [{ from, to, taskId, title }]. Titles are null for tasks you can't see. */
+export const blocksFor = (snap, userId, date) => snap.busy?.[userId]?.[date] ?? [];
+/** Their saved free time minus what their tasks take. null if they have shared nothing. */
+export const effectiveWindows = (snap, userId, date) => windowsMinusBlocks(windowsFor(snap, userId, date) ?? null, blocksFor(snap, userId, date));
+export const blockLabel = (b) => `${b.title ?? 'Another commitment'} · ${formatTime(b.from)}–${formatTime(b.to)}`;
 
 export function availabilityLabel(windows) {
   if (!windows) return 'Hasn’t shared availability';

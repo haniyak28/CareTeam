@@ -3,7 +3,7 @@ import Page from '../components/Page';
 import { Button, DayTimeline, Icon, Segmented, TextField } from '../components/ui';
 import { useStore } from '../state/store';
 import { useNav } from '../state/nav';
-import { availabilityLabel, windowsFor } from '../lib/selectors';
+import { availabilityLabel, blockLabel, blocksFor, effectiveWindows, windowsFor } from '../lib/selectors';
 import { longDate, relDay, toMin, today } from '../lib/time';
 
 const DEFAULT = { from: '09:00', to: '17:00' };
@@ -21,6 +21,8 @@ export default function MyAvailability() {
   const nav = useNav();
   const [date, setDate] = useState(nav.params.date ?? today());
   const saved = windowsFor(snap, me.id, date);
+  const blocks = blocksFor(snap, me.id, date);
+  const left = effectiveWindows(snap, me.id, date);
   const [status, setStatus] = useState(saved && !saved.length ? 'unavailable' : 'available');
   const [wins, setWins] = useState(saved?.length ? saved : [DEFAULT]);
   const [error, setError] = useState('');
@@ -51,11 +53,17 @@ export default function MyAvailability() {
     <Page title="My availability" subtitle={`${me.first} · Visible to ${dep.first}’s care circle`} back>
       <TextField label="Day" type="date" value={date} onChange={(e) => e.target.value && changeDate(e.target.value)} hint={`${relDay(date)} · ${longDate(date)}`} />
       <div className="summary-card" aria-live="polite">
-        <p className="summary-card__title">{availabilityLabel(saved)}</p>
-        {saved?.length > 0 && <DayTimeline windows={saved} large />}
+        <p className="summary-card__title">{blocks.length ? `Free after your tasks: ${availabilityLabel(left).replace(/^Available /, '').replace('Hasn’t shared availability', 'nothing saved yet')}` : availabilityLabel(saved)}</p>
+        {(saved?.length > 0 || blocks.length > 0) && <DayTimeline windows={left} blocks={blocks} large />}
+        {blocks.length > 0 ? (
+          <>
+            <p>Your tasks take this time, so others see you as busy then. It updates by itself when tasks change.</p>
+            <ul className="plain">{blocks.map((b) => <li key={`${b.from}${b.to}`}>{blockLabel(b)}</li>)}</ul>
+          </>
+        ) : <p>No tasks that day. The time you save here is what others see.</p>}
       </div>
       <form onSubmit={save} className="stack stack--lg" noValidate>
-        <Segmented legend="On this day I am" name="status" value={status} onChange={setStatus} options={[{ value: 'available', label: 'Available' }, { value: 'unavailable', label: 'Unavailable all day' }]} />
+        <Segmented legend="My free time on this day" name="status" value={status} onChange={setStatus} options={[{ value: 'available', label: 'Available' }, { value: 'unavailable', label: 'Unavailable all day' }]} />
         {status === 'available' && (
           <div className="repeater">
             {wins.map((w, i) => (
