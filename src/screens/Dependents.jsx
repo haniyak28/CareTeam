@@ -24,7 +24,7 @@ export default function Dependents() {
       </fieldset>
       <p className="muted">Tasks, calendar and updates are separate for each person.</p>
       <div className="stack">
-        <Button onClick={() => nav.reset('home')}>Continue with {dependent.first}</Button>
+        <Button onClick={() => nav.backOr('home')}>Continue with {dependent.first}</Button>
         <Button variant="secondary" icon="plus" onClick={() => nav.go('createSpace')}>Create a care space</Button>
         <Button variant="secondary" icon="users" onClick={() => nav.go('joinSpace')}>Join with an invite code</Button>
       </div>

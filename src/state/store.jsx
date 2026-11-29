@@ -116,16 +116,20 @@ export function StoreProvider({ children }) {
 
   const setDependentId = useCallback((id) => { setDepIdState(id); ls.set('careteam.dependent', id); }, []);
   const dependent = snap?.dependents.find((d) => d.id === depId) ?? snap?.dependents[0] ?? null;
+  const depRef = useRef(dependent);
+  depRef.current = dependent;
 
   const setDraft = useCallback((patch) => setDraftState((d) => (patch === null ? null : { ...(d ?? blankDraft()), ...patch })), []);
+  /** Start a fresh task draft for the care space being viewed (optionally pre-filled, e.g. with a date). */
+  const newTask = useCallback((patch = {}) => setDraftState({ ...blankDraft(), dependentId: depRef.current?.id ?? null, ...patch }), []);
   const setTextSize = useCallback((v) => { setTextSizeState(v); ls.set('careteam-text-size', v); }, []);
 
   const value = useMemo(() => ({
     phase, mode: apiRef.current?.mode, modeLabel: apiRef.current?.label, online,
     snap, me: snap?.me ?? null, dependent, setDependentId,
-    toast, say, dismissToast, draft, setDraft, textSize, setTextSize,
+    toast, say, dismissToast, draft, setDraft, newTask, textSize, setTextSize,
     signIn, signUp, signOut, run, resetDemo, switchUser, stampLabel,
-  }), [phase, online, snap, dependent, setDependentId, toast, say, dismissToast, draft, setDraft, textSize, setTextSize, signIn, signUp, signOut, run, resetDemo, switchUser]);
+  }), [phase, online, snap, dependent, setDependentId, toast, say, dismissToast, draft, setDraft, newTask, textSize, setTextSize, signIn, signUp, signOut, run, resetDemo, switchUser]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

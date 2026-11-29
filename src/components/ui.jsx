@@ -131,7 +131,7 @@ export function SelectField({ label, options, ...props }) {
       <label htmlFor={id}>{label}</label>
       <div className="select-wrap">
         <select id={id} {...props}>
-          {options.map((o) => (<option key={o} value={o}>{o}</option>))}
+          {options.map((o) => { const v = typeof o === 'string' ? { value: o, label: o } : o; return (<option key={v.value} value={v.value}>{v.label}</option>); })}
         </select>
         <Icon name="chevron-down" size={18} className="select-wrap__chevron" />
       </div>

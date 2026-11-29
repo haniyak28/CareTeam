@@ -5,7 +5,7 @@ import { Avatar, Button, Icon, SelectField, Segmented, TextField } from '../comp
 import { useStore } from '../state/store';
 import { useNav } from '../state/nav';
 import { blankDraft } from '../lib/drafts';
-import { userById, roleIn } from '../lib/selectors';
+import { depById, userById, roleIn } from '../lib/selectors';
 import { CATEGORIES, REPEATS } from '../../shared/engine.js';
 
 /** Add a task (state kept in the shared draft so it survives the assign screen) or edit one (params.id). */
@@ -17,7 +17,11 @@ export default function AddTask() {
   const [errors, setErrors] = useState({});
   const v = editing ? local : draft ?? blankDraft();
   const set = (patch) => (editing ? setLocal((x) => ({ ...x, ...patch })) : setDraft(patch));
+  const taskDep = editing ? depById(snap, editing.dependentId) : depById(snap, v.dependentId) ?? dep;
   const assignee = !editing && v.assigneeId ? userById(snap, v.assigneeId) : null;
+  const forValue = v.personal ? 'me' : taskDep?.id;
+  // Switching who the task is for happens right here, so nothing is lost and no extra screen is needed.
+  const setFor = (id) => set(id === 'me' ? { personal: true, dependentId: null, assigneeId: null } : { personal: false, dependentId: id, assigneeId: null });
 
   async function save(e) {
     e.preventDefault();
@@ -32,10 +36,10 @@ export default function AddTask() {
       if (res.ok) nav.back();
       return;
     }
-    const res = await run('addTask', { ...v, title: v.title.trim(), dependentId: v.personal ? null : dep.id, personal: v.personal, assigneeId: v.personal ? null : v.assigneeId ?? null }, {
+    const res = await run('addTask', { ...v, title: v.title.trim(), dependentId: v.personal ? null : taskDep.id, personal: v.personal, assigneeId: v.personal ? null : v.assigneeId ?? null }, {
       success: v.personal ? 'Added to your own list. Only you can see it.' : assignee ? `Task added. ${assignee.first} will be notified.` : 'Task added. Your care circle can see it needs an owner.',
     });
-    if (res.ok) { setDraft(null); nav.reset('tasks'); }
+    if (res.ok) { setDraft(null); nav.backOr('tasks'); }
   }
 
   return (
@@ -45,12 +49,12 @@ export default function AddTask() {
         <TextField id="task-title" label="Task title" placeholder="e.g. Prescription pickup" value={v.title} onChange={(e) => set({ title: e.target.value })} error={errors.title} autoComplete="off" />
         <TextField label="Description" multiline rows={2} placeholder="e.g. Collect Robert’s monthly refills" value={v.description} onChange={(e) => set({ description: e.target.value })} />
         {!editing ? (
-          <Segmented legend="This task is for" name="personal" value={v.personal} onChange={(x) => set({ personal: x })}
-            options={[{ value: false, label: dep.first }, { value: true, label: 'Just me' }]} />
+          <SelectField label="This task is for" value={forValue} onChange={(e) => setFor(e.target.value)}
+            options={[...snap.dependents.map((d) => ({ value: d.id, label: d.name })), { value: 'me', label: 'Just me (private)' }]} />
         ) : (
           <div className="field">
             <span className="label">For</span>
-            <div className="static-row">{editing.personal ? <><Icon name="user" size={22} /><span>Just me (private)</span></> : <><Avatar person={dep} size={32} /><span>{dep.name}</span></>}</div>
+            <div className="static-row">{editing.personal ? <><Icon name="user" size={22} /><span>Just me (private)</span></> : <><Avatar person={taskDep} size={32} /><span>{taskDep.name}</span></>}</div>
           </div>
         )}
         {!editing && v.personal && <p className="banner"><Icon name="info" size={18} /><span>Only you can see this task. It won’t be shared or sent to your care circle. Good for things like a walk or your own groceries.</span></p>}

@@ -17,7 +17,7 @@ const EMPTY = {
 };
 
 export default function Tasks() {
-  const { snap, me, dependent: dep } = useStore();
+  const { snap, me, dependent: dep, newTask } = useStore();
   const nav = useNav();
   const [tab, setTab] = useState('todo');
   const [filter, setFilter] = useState('all');
@@ -52,7 +52,7 @@ export default function Tasks() {
           </section>
         ))}
       </div>
-      <div className="sticky-action"><Button icon="plus" onClick={() => nav.go('addTask')}>Add a task</Button></div>
+      <div className="sticky-action"><Button icon="plus" onClick={() => { newTask(); nav.go('addTask'); }}>Add a task</Button></div>
     </Page>
   );
 }

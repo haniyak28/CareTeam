@@ -10,7 +10,7 @@ import { greeting, headerDate, now, stampLabel } from '../lib/time';
 const VERB = { completed: 'completed a task', assigned: 'assigned a task', added: 'added a task', cover: 'asked for cover', comment: 'commented on a task' };
 
 export default function Home() {
-  const { snap, me, dependent: dep, run } = useStore();
+  const { snap, me, dependent: dep, run, newTask } = useStore();
   const nav = useNav();
   const all = tasksOf(snap, dep.id);
   const today = now().date;
@@ -107,7 +107,7 @@ export default function Home() {
       </section>
 
       <div className="sticky-action">
-        <Button icon="plus" onClick={() => nav.go('addTask')}>Add a task</Button>
+        <Button icon="plus" onClick={() => { newTask(); nav.go('addTask'); }}>Add a task</Button>
       </div>
     </Page>
   );

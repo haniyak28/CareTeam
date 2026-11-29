@@ -37,6 +37,8 @@ export function NavProvider({ children }) {
       back: () => {
         if (stack.length > 1) window.history.back();
       },
+      /** Go back to where the person came from; if there is no history (e.g. after a reload), go to `fallback`. */
+      backOr: (fallback = 'home') => (stack.length > 1 ? window.history.back() : commit([{ name: fallback }])),
       /** Switch to a top-level tab (or reset to any root screen). */
       reset: (name, params) => commit([{ name, params }]),
       /** Replace the whole stack, e.g. replaceAll([{ name: 'home' }, { name: 'task', params }]). */

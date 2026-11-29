@@ -46,7 +46,7 @@ export default function TaskDetails() {
   }
   async function remove() {
     const res = await run('deleteTask', { id: task.id }, { success: 'Task deleted.' });
-    if (res.ok) nav.reset('tasks');
+    if (res.ok) nav.backOr('tasks');
   }
 
   return (

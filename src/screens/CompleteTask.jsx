@@ -23,7 +23,7 @@ export default function CompleteTask() {
       success: (d) => d.summary,
       undo: () => () => run('undoComplete', { id: task.id }, { success: 'Undone. The task is open again.' }),
     });
-    if (res.ok) nav.replaceAll([{ name: 'tasks' }, { name: 'task', params: { id: task.id } }]);
+    if (res.ok) nav.backOr('tasks'); // back to the task, which now shows who completed it
   }
 
   return (

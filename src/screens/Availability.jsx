@@ -3,7 +3,7 @@ import Page from '../components/Page';
 import { Avatar, Button, DayTimeline, Icon } from '../components/ui';
 import { useStore } from '../state/store';
 import { useNav } from '../state/nav';
-import { availabilityLabel, circleOf, windowStatus, windowsFor } from '../lib/selectors';
+import { availabilityLabel, circleOf, depById, windowStatus, windowsFor } from '../lib/selectors';
 import { blankDraft } from '../lib/drafts';
 import { formatTime, longDate, relDay } from '../lib/time';
 
@@ -12,12 +12,13 @@ import { formatTime, longDate, relDay } from '../lib/time';
  * Busy people stay selectable (plans change; the warning is explicit) but are visually de-emphasised.
  */
 export default function Availability() {
-  const { snap, me, dependent: dep, draft, setDraft, run } = useStore();
+  const { snap, me, dependent: current, draft, setDraft, run } = useStore();
   const nav = useNav();
   const { mode, taskId } = nav.params;
   const task = mode === 'task' ? snap.tasks.find((t) => t.id === taskId) : null;
   const src = task ?? draft ?? blankDraft();
   const title = src.title || 'This task';
+  const dep = (task ? depById(snap, task.dependentId) : depById(snap, draft?.dependentId)) ?? current;
   const verb = src.assigneeId ? 'Reassign to…' : 'Assign to…';
 
   const rank = { free: 0, unknown: 1, busy: 2 };

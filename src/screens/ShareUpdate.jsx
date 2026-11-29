@@ -15,7 +15,7 @@ export default function ShareUpdate() {
     e.preventDefault();
     if (!text.trim()) { setError('Write what you’d like the team to know.'); document.getElementById('update-text')?.focus(); return; }
     const res = await run('postUpdate', { dependentId: dep.id, text, important }, { success: 'Update shared with the care circle.' });
-    if (res.ok) nav.reset('updates');
+    if (res.ok) nav.backOr('updates');
   }
 
   return (

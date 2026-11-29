@@ -11,7 +11,7 @@ const LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const kind = (t) => (t.category === 'Medication' ? 'med' : t.category === 'Appointment' ? 'appt' : 'other');
 
 export default function Calendar() {
-  const { snap, dependent: dep } = useStore();
+  const { snap, dependent: dep, newTask } = useStore();
   const nav = useNav();
   const td = today();
   const [selected, setSelected] = useState(td);
@@ -22,7 +22,7 @@ export default function Calendar() {
   const shift = (n) => { const next = addDays(start, n * 7); setStart(next); setSelected(next); };
 
   return (
-    <Page title="Shared calendar" subtitle={`${dep.first}’s care · All caregivers`} action={<Button variant="small" icon="plus" onClick={() => nav.go('addTask')}>Add</Button>}>
+    <Page title="Shared calendar" subtitle={`${dep.first}’s care · All caregivers`} action={<Button variant="small" icon="plus" onClick={() => { newTask({ date: selected }); nav.go('addTask'); }}>Add</Button>}>
       <div className="week">
         <div className="week__head">
           <button type="button" className="icon-btn" onClick={() => shift(-1)} aria-label="Previous week"><Icon name="chevron-left" /></button>
