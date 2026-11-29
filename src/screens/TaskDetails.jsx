@@ -63,7 +63,7 @@ export default function TaskDetails() {
 
       <section className="info-card" aria-label="Task summary">
         <div className="info-row">{dep ? <Avatar person={dep} size={36} /> : <span className="info-row__icon"><Icon name="user" size={20} /></span>}<div><span className="info-row__label">For</span><span>{dep ? dep.name : 'Just me (only you can see this)'}</span></div></div>
-        <div className="info-row"><span className="info-row__icon"><Icon name="clock" size={20} /></span><div><span className="info-row__label">{task.by ? 'Due' : 'When'}</span><span>{dueLabel(task)}</span></div></div>
+        <div className="info-row"><span className="info-row__icon"><Icon name="clock" size={20} /></span><div><span className="info-row__label">{task.dueTime ? 'Starts and due' : task.by ? 'Due' : 'When'}</span><span>{dueLabel(task)}</span></div></div>
         {dep && <div className="info-row">
           <span className="info-row__icon"><Icon name="users" size={20} /></span>
           <div><span className="info-row__label">Responsible</span><span>{owner ? `${owner.first}${iOwn ? ' (you)' : ''}` : 'Nobody yet. This task needs an owner.'}</span></div>

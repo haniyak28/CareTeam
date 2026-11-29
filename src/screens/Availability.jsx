@@ -19,11 +19,12 @@ export default function Availability() {
   const src = task ?? draft ?? blankDraft();
   const title = src.title || 'This task';
   const dep = (task ? depById(snap, task.dependentId) : depById(snap, draft?.dependentId)) ?? current;
+  const span = src.dueTime ? `${formatTime(src.time)}–${formatTime(src.dueTime)}` : formatTime(src.time);
   const verb = src.assigneeId ? 'Reassign to…' : 'Assign to…';
 
   const rank = { free: 0, unknown: 1, busy: 2 };
   const people = circleOf(snap, dep)
-    .map((c) => ({ ...c, windows: windowsFor(snap, c.id, src.date), status: windowStatus(windowsFor(snap, c.id, src.date), src.time) }))
+    .map((c) => ({ ...c, windows: windowsFor(snap, c.id, src.date), status: windowStatus(windowsFor(snap, c.id, src.date), src.time, src.dueTime) }))
     .sort((a, b) => rank[a.status] - rank[b.status] || a.first.localeCompare(b.first));
   const [picked, setPicked] = useState(() => src.assigneeId ?? people.find((p) => p.status === 'free')?.id ?? null);
   const chosen = people.find((p) => p.id === picked);
@@ -44,13 +45,13 @@ export default function Availability() {
     } else { setDraft({ assigneeId: null }); nav.back(); }
   }
 
-  const label = { free: (t) => `Free at ${formatTime(t)}`, busy: (t) => `Not free at ${formatTime(t)}`, unknown: () => 'No availability shared' };
+  const label = { free: () => `Free ${src.dueTime ? '' : 'at '}${span}`, busy: () => `Not free ${src.dueTime ? '' : 'at '}${span}`, unknown: () => 'No availability shared' };
   const groupName = { free: 'Free at this time', unknown: 'Haven’t shared availability', busy: 'Not free at this time' };
   let lastGroup = null;
 
   return (
     <Page title={verb} subtitle={`${dep.first}’s care circle`} back>
-      <p className="pill-tag"><Icon name="calendar" size={16} /> {relDay(src.date)} · {longDate(src.date)} · {src.by ? 'due by' : 'at'} {formatTime(src.time)}</p>
+      <p className="pill-tag"><Icon name="calendar" size={16} /> {relDay(src.date)} · {longDate(src.date)} · {src.dueTime ? `${formatTime(src.time)} to ${formatTime(src.dueTime)}` : `${src.by ? 'due by' : 'at'} ${formatTime(src.time)}`}</p>
 
       <fieldset className="radio-cards">
         <legend className="section-title">Choose someone with time to help</legend>
@@ -69,7 +70,7 @@ export default function Availability() {
                   <span className="radio-card__sub radio-card__avail">{availabilityLabel(c.windows)}</span>
                   <span className={`badge ${c.status === 'free' ? 'badge--completed' : c.status === 'busy' ? 'badge--overdue' : 'badge--upcoming'}`}>
                     <Icon name={c.status === 'free' ? 'check' : c.status === 'busy' ? 'x' : 'clock'} size={14} strokeWidth={3} />
-                    {label[c.status](src.time)}
+                    {label[c.status]()}
                   </span>
                   {task?.assigneeId === c.id && <span className="badge badge--selected">Current owner</span>}
                 </span>
@@ -78,8 +79,8 @@ export default function Availability() {
                 <details className="day-detail">
                   <summary>See {c.id === me.id ? 'your' : `${c.first}’s`} day <Icon name="chevron-down" size={16} className="summary-chev" /></summary>
                   <div className="day-detail__body">
-                    <DayTimeline windows={c.windows} marker={src.time} large />
-                    <p className="muted">Shaded = available. The black line is when “{title}” {src.by ? 'is due' : 'starts'}.</p>
+                    <DayTimeline windows={c.windows} marker={src.time} marker2={src.dueTime} large />
+                    <p className="muted">Shaded = available. {src.dueTime ? `The black lines mark when “${title}” starts and when it is due.` : `The black line is when “${title}” ${src.by ? 'is due' : 'starts'}.`}</p>
                   </div>
                 </details>
               )}
@@ -100,8 +101,8 @@ export default function Availability() {
         <Icon name={chosen?.status === 'busy' ? 'alert' : 'info'} size={18} />
         <span>
           {!chosen ? 'Pick someone, or leave the task unassigned for now.'
-            : chosen.status === 'free' ? `${chosen.first}’s availability covers ${formatTime(src.time)}. ${chosen.first} will be notified.`
-              : chosen.status === 'busy' ? `${chosen.first} said they’re not free at ${formatTime(src.time)}. You can still assign them, and they’ll be notified, but check with them first.`
+            : chosen.status === 'free' ? `${chosen.first}’s availability covers ${span}. ${chosen.first} will be notified.`
+              : chosen.status === 'busy' ? `${chosen.first} said they’re not free ${src.dueTime ? '' : 'at '}${span}. You can still assign them, and they’ll be notified, but check with them first.`
                 : `${chosen.first} hasn’t shared availability for this day. You can still assign them and they’ll be notified.`}
         </span>
       </p>

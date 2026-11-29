@@ -3,7 +3,8 @@ import Page from '../components/Page';
 import { Button, Icon, TextField } from '../components/ui';
 import { useStore } from '../state/store';
 import { useNav } from '../state/nav';
-import { formatTime, relDay } from '../lib/time';
+import { timeLabel } from '../lib/selectors';
+import { relDay } from '../lib/time';
 
 export default function CoverRequest() {
   const { snap, run, dependent: dep } = useStore();
@@ -22,7 +23,7 @@ export default function CoverRequest() {
     <Page title="I can’t make it" subtitle="Ask someone else in the circle to take this task." back>
       <div className="summary-card">
         <p className="summary-card__title">{task.title}</p>
-        <p>{relDay(task.date)}, {task.by ? 'by ' : ''}{formatTime(task.time)}</p>
+        <p>{relDay(task.date)}, {timeLabel(task)}</p>
       </div>
       <form onSubmit={submit} className="stack stack--lg">
         <TextField label="What’s going on? (optional)" multiline rows={3} hint="A short reason helps others decide whether they can step in." value={reason} onChange={(e) => setReason(e.target.value)} />

@@ -119,8 +119,8 @@ h2.eyebrow { font-size: 0.8125rem; font-weight: 700; margin: 0 0 8px; }
 .task-card--cover { border-left: 6px solid var(--warn-ink); background: #fffaf0; }
 .task-card--completed { background: #f6fbf9; }
 .task-card__btn { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: none; border: 0; padding: 14px; min-height: 72px; border-radius: var(--radius); }
-.task-card__time { display: flex; flex-direction: column; align-items: flex-start; flex: none; width: 4.6rem; align-self: flex-start; }
-.task-card__time strong { font-size: 1.0625rem; color: var(--primary-dark); line-height: 1.2; }
+.task-card__time { display: flex; flex-direction: column; align-items: flex-start; flex: none; width: 5.3rem; align-self: flex-start; }
+.task-card__time strong { white-space: nowrap; font-size: 1.0625rem; color: var(--primary-dark); line-height: 1.2; }
 .task-card__time small { font-size: 0.75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; line-height: 1.25; }
 .task-card__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .task-card__title { font-weight: 700; font-size: 1.0625rem; }
@@ -364,3 +364,4 @@ input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: var(--
 .empty-hero { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px 8px; }
 .empty-hero .logo { margin-bottom: 4px; }
 .segmented--tabs .segmented__opt span { min-height: 48px; }
+.task-card__time .task-card__due { color: var(--primary-dark); margin-top: 2px; }

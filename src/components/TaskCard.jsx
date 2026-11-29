@@ -16,6 +16,7 @@ export default function TaskCard({ task, showDay = false, actions }) {
         <span className="task-card__time">
           <strong>{formatTime(task.time)}</strong>
           <small>{task.by ? 'Due by' : 'Starts'}{showDay ? ` · ${relDay(task.date)}` : ''}</small>
+          {task.dueTime && <small className="task-card__due">Due by {formatTime(task.dueTime)}</small>}
         </span>
         <span className="task-card__body">
           <span className="task-card__title">{task.title}</span>

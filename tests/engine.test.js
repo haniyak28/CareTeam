@@ -196,3 +196,29 @@ test('custom categories: per user, validated, used by tasks, kept after removal'
   assert.equal(task.category, 'Exercise');
   throwsCode(() => run(db, 'sarah', 'addTask', { dependentId: 'd_robert', title: 'y', date: TODAY, time: '09:00', category: 'Exercise' }), 'invalid');
 });
+
+test('tasks can have a start time, a due-by time, or both', () => {
+  const db = fresh();
+  const mk = (extra) => run(db, 'sarah', 'addTask', { dependentId: 'd_robert', title: 't', date: TODAY, ...extra });
+  const task = (extra) => { const id = mk(extra).data.id; return db.tasks.find((t) => t.id === id); };
+  const start = task({ time: '16:00', by: false });
+  const due = task({ time: '16:00', by: true });
+  const both = task({ time: '16:00', by: false, dueTime: '18:00' });
+  assert.equal(start.dueTime, null);
+  assert.equal(due.dueTime, null);
+  assert.equal(both.dueTime, '18:00');
+  throwsCode(() => mk({ time: '16:00', by: false, dueTime: '15:00' }), 'invalid');
+  throwsCode(() => run(db, 'sarah', 'updateTask', { id: both.id, time: '19:00', by: false, dueTime: '18:00' }), 'invalid');
+  // a due-by task ignores any separate due time
+  assert.equal(task({ time: '16:00', by: true, dueTime: '18:00' }).dueTime, null);
+  // overdue follows the due time when there is one (now is 14:00 in these tests; use a clock-relative check)
+  const now = { date: TODAY, minutes: 17 * 60 };
+  assert.equal(taskStatus(start, now), 'overdue');
+  assert.equal(taskStatus(both, now), 'unassigned'); // started, but not due until 18:00
+  assert.equal(taskStatus(both, { date: TODAY, minutes: 18 * 60 + 1 }), 'overdue');
+  // availability must cover the whole span
+  db.availability.u_ahmed = { [TODAY]: [{ from: '15:00', to: '17:00' }] };
+  assert.equal(freeAt(db, 'u_ahmed', TODAY, '16:00'), 'free');
+  assert.equal(freeAt(db, 'u_ahmed', TODAY, '16:00', '18:00'), 'busy');
+  assert.equal(freeAt(db, 'u_ahmed', TODAY, '15:30', '16:30'), 'free');
+});

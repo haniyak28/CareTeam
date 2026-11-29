@@ -70,19 +70,20 @@ const nowOf = (db, nowMs) => clockNow(db.clock, nowMs);
 /** completed | overdue | cover | unassigned | in-progress | upcoming */
 export function taskStatus(task, now) {
   if (task.state === 'done') return 'completed';
-  if (stamp(task.date, task.time) < stamp(now.date, minToHHMM(now.minutes))) return 'overdue';
+  if (stamp(task.date, task.dueTime ?? task.time) < stamp(now.date, minToHHMM(now.minutes))) return 'overdue';
   if (task.coverRequest) return 'cover';
   if (!task.assigneeId) return 'unassigned';
   return task.state === 'in-progress' ? 'in-progress' : 'upcoming';
 }
 
 /** Availability of a caregiver at a time on a date: 'free' | 'busy' | 'unknown'. */
-export function windowStatus(windows, hhmm) {
+export function windowStatus(windows, hhmm, endHhmm) {
   if (!windows) return 'unknown';
-  const t = toMin(hhmm);
-  return windows.some((w) => t >= toMin(w.from) && t <= toMin(w.to)) ? 'free' : 'busy';
+  const start = toMin(hhmm);
+  const end = endHhmm ? toMin(endHhmm) : start; // a task with a start and a due time needs the whole span
+  return windows.some((w) => start >= toMin(w.from) && end <= toMin(w.to)) ? 'free' : 'busy';
 }
-export const freeAt = (db, userId, dateStr, hhmm) => windowStatus(db.availability?.[userId]?.[dateStr], hhmm);
+export const freeAt = (db, userId, dateStr, hhmm, endHhmm) => windowStatus(db.availability?.[userId]?.[dateStr], hhmm, endHhmm);
 
 // ---------------------------------------------------------------- feed + notifications
 function pushUpdate(db, now, fields) {
@@ -239,6 +240,13 @@ const taskFields = (db, dep, p, existing, actorId) => {
   if (!existing || 'date' in p) out.date = date(p.date);
   if (!existing || 'time' in p) out.time = time(p.time);
   if (!existing || 'by' in p) out.by = Boolean(p.by);
+  // A task has a start time, a due-by time, or both. `time` is the start (or the single due-by time when `by` is set);
+  // `dueTime` is only used when both are given.
+  if (!existing || 'dueTime' in p) out.dueTime = p.dueTime ? time(p.dueTime, 'Due time') : null;
+  const merged = { ...(existing ?? {}), ...out };
+  if (merged.by) out.dueTime = null;
+  const due = 'dueTime' in out ? out.dueTime : existing?.dueTime;
+  if (due && toMin(due) <= toMin(merged.time)) fail('invalid', 'The due time must be after the start time.');
   if ('assigneeId' in p && p.assigneeId) {
     if (!isMember(dep, p.assigneeId)) fail('invalid', 'You can only assign people in this care circle.');
     out.assigneeId = p.assigneeId;
@@ -383,8 +391,9 @@ const COMMANDS = {
     task.assigneeId = to;
     task.coverRequest = null;
     if (to) {
-      const status = freeAt(db, to, task.date, task.time);
-      const body = status === 'free' ? `${first(db, to)} is free at ${formatTime(task.time)}.` : status === 'busy' ? `${first(db, to)} said they are not free at ${formatTime(task.time)}.` : '';
+      const status = freeAt(db, to, task.date, task.time, task.dueTime);
+      const span = task.dueTime ? `${formatTime(task.time)} to ${formatTime(task.dueTime)}` : `at ${formatTime(task.time)}`;
+      const body = status === 'free' ? `${first(db, to)} is free ${span}.` : status === 'busy' ? `${first(db, to)} said they are not free ${span}.` : '';
       pushUpdate(db, now, { dependentId: dep.id, authorId: a, kind: 'assigned', taskId: task.id, title: `${prev ? 'Reassigned' : 'Assigned'} ${task.title.toLowerCase()} to ${first(db, to)}`, body });
       notify(db, now, a, [to], { kind: 'assigned', taskId: task.id, dependentId: dep.id, text: `${first(db, a)} assigned you “${task.title}”.` });
     } else {

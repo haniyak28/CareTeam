@@ -31,8 +31,9 @@ export const STATUS_LABEL = {
 /** Sort key: date then time. */
 export const byDateTime = (a, b) => stamp(a.date, a.time).localeCompare(stamp(b.date, b.time));
 
-export const dueLabel = (task) => `${relDay(task.date)}, ${task.by ? 'by ' : ''}${formatTime(task.time)}`;
-export const timeLabel = (task) => `${task.by ? 'by ' : ''}${formatTime(task.time)}`;
+/** "by 5:00 PM", "9:00 AM", or "9:00 AM, due by 11:00 AM". */
+export const timeLabel = (task) => (task.dueTime ? `${formatTime(task.time)}, due by ${formatTime(task.dueTime)}` : `${task.by ? 'by ' : ''}${formatTime(task.time)}`);
+export const dueLabel = (task) => `${relDay(task.date)}, ${timeLabel(task)}`;
 
 /** Tasks that count toward today's progress. */
 export function todayScope(tasks) {

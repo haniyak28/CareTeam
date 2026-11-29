@@ -13,19 +13,25 @@ export default function AddTask() {
   const { snap, me, dependent: dep, draft, setDraft, run } = useStore();
   const nav = useNav();
   const editing = nav.params.id ? snap.tasks.find((t) => t.id === nav.params.id) : null;
-  const [local, setLocal] = useState(() => (editing ? { personal: editing.personal, title: editing.title, description: editing.description, category: editing.category, date: editing.date, time: editing.time, by: editing.by, instructions: editing.instructions, repeat: editing.repeat } : null));
+  const [local, setLocal] = useState(() => (editing ? { personal: editing.personal, title: editing.title, description: editing.description, category: editing.category, date: editing.date, time: editing.time, by: editing.by, dueTime: editing.dueTime ?? null, timing: editing.dueTime ? 'both' : editing.by ? 'due' : 'start', instructions: editing.instructions, repeat: editing.repeat } : null));
   const [errors, setErrors] = useState({});
   const [adding, setAdding] = useState(false);
   const [newCat, setNewCat] = useState('');
   const [catError, setCatError] = useState('');
   const v = editing ? local : draft ?? blankDraft();
-  const set = (patch) => (editing ? setLocal((x) => ({ ...x, ...patch })) : setDraft(patch));
+  const set = (patch) => {
+    setErrors((e) => (Object.keys(e).length ? {} : e)); // stale errors go away as soon as the person edits
+    return editing ? setLocal((x) => ({ ...x, ...patch })) : setDraft(patch);
+  };
   const taskDep = editing ? depById(snap, editing.dependentId) : depById(snap, v.dependentId) ?? dep;
   const assignee = !editing && v.assigneeId ? userById(snap, v.assigneeId) : null;
   const forValue = v.personal ? 'me' : taskDep?.id;
   // Switching who the task is for happens right here, so nothing is lost and no extra screen is needed.
   const setFor = (id) => set(id === 'me' ? { personal: true, dependentId: null, assigneeId: null } : { personal: false, dependentId: id, assigneeId: null });
 
+  // Timing: "Starts at", "Due by", or both. Kept as (time, by, dueTime) so every screen reads it the same way.
+  const addHour = (hhmm) => { const m = Math.min(Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3)) + 60, 23 * 60 + 59); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+  const setTiming = (t) => set(t === 'both' ? { timing: t, by: false, dueTime: v.dueTime ?? addHour(v.time || '10:00') } : { timing: t, by: t === 'due', dueTime: null });
   const mine = me.categories ?? [];
   const categories = [...CATEGORIES, ...mine, ...(v.category && ![...CATEGORIES, ...mine].includes(v.category) ? [v.category] : [])];
   async function addCategory() {
@@ -39,15 +45,21 @@ export default function AddTask() {
     const next = {};
     if (!v.title.trim()) next.title = 'Give the task a short title.';
     if (!v.date) next.date = 'Choose a date.';
-    if (!v.time) next.time = 'Choose a time.';
+    if (!v.time) next.time = v.timing === 'due' ? 'Choose when it is due.' : 'Choose a start time.';
+    if (v.timing === 'both') {
+      if (!v.dueTime) next.due = 'Choose when it is due.';
+      else if (v.time && v.dueTime <= v.time) next.due = 'The due time must be after the start time.';
+    }
     setErrors(next);
     if (Object.keys(next).length) return focusField('task', next);
     if (editing) {
-      const res = await run('updateTask', { id: editing.id, ...v, title: v.title.trim() }, { success: 'Task updated.' });
+      const { timing, ...fields } = v;
+      const res = await run('updateTask', { id: editing.id, ...fields, title: v.title.trim() }, { success: 'Task updated.' });
       if (res.ok) nav.back();
       return;
     }
-    const res = await run('addTask', { ...v, title: v.title.trim(), dependentId: v.personal ? null : taskDep.id, personal: v.personal, assigneeId: v.personal ? null : v.assigneeId ?? null }, {
+    const { timing, ...fields } = v;
+    const res = await run('addTask', { ...fields, title: v.title.trim(), dependentId: v.personal ? null : taskDep.id, personal: v.personal, assigneeId: v.personal ? null : v.assigneeId ?? null }, {
       success: v.personal ? 'Added to your own list. Only you can see it.' : assignee ? `Task added. ${assignee.first} will be notified.` : 'Task added. Your care circle can see it needs an owner.',
     });
     if (res.ok) { setDraft(null); nav.backOr('tasks'); }
@@ -82,11 +94,16 @@ export default function AddTask() {
             </div>
           </div>
         )}
-        <div className="row">
-          <TextField id="task-date" label="Date" type="date" value={v.date} onChange={(e) => set({ date: e.target.value })} error={errors.date} />
-          <TextField id="task-time" label="Time" type="time" value={v.time} onChange={(e) => set({ time: e.target.value })} error={errors.time} />
-        </div>
-        <Segmented legend="The time means" name="by" value={v.by} onChange={(x) => set({ by: x })} options={[{ value: true, label: 'Due by' }, { value: false, label: 'Starts at' }]} />
+        <TextField id="task-date" label="Date" type="date" value={v.date} onChange={(e) => set({ date: e.target.value })} error={errors.date} />
+        <Segmented legend="Time" name="timing" value={v.timing} onChange={setTiming}
+          options={[{ value: 'start', label: 'Starts at' }, { value: 'due', label: 'Due by' }, { value: 'both', label: 'Both' }]} />
+        {v.timing !== 'both' && <TextField id="task-time" label={v.timing === 'due' ? 'Due time' : 'Start time'} type="time" value={v.time} onChange={(e) => set({ time: e.target.value })} error={errors.time} />}
+        {v.timing === 'both' && (
+          <div className="row">
+            <TextField id="task-time" label="Start time" type="time" value={v.time} onChange={(e) => set({ time: e.target.value })} error={errors.time} />
+            <TextField id="task-due" label="Due time" type="time" value={v.dueTime ?? ''} onChange={(e) => set({ dueTime: e.target.value })} error={errors.due} />
+          </div>
+        )}
 
         {!editing && !v.personal && (
           <div className="field">
