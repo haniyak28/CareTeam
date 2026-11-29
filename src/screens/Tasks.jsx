@@ -4,13 +4,14 @@ import TaskCard from '../components/TaskCard';
 import { Button, FilterChips, Segmented } from '../components/ui';
 import { useStore } from '../state/store';
 import { useNav } from '../state/nav';
-import { byDateTime, statusOf, tasksOf } from '../lib/selectors';
+import { byDateTime, statusOf, tasksWithMine } from '../lib/selectors';
 import { relDay } from '../lib/time';
 
-const LABELS = { all: 'All', mine: 'My tasks', unassigned: 'Needs an owner', overdue: 'Overdue' };
+const LABELS = { all: 'All', mine: 'My tasks', personal: 'Just me', unassigned: 'Needs an owner', overdue: 'Overdue' };
 const EMPTY = {
   all: 'No tasks here. Add the first one to get started.',
   mine: 'You have no tasks right now.',
+  personal: 'No personal tasks yet. Use “Add a task” and choose “Just me”.',
   unassigned: 'Every task has an owner. Nice work!',
   overdue: 'Nothing is overdue.',
 };
@@ -20,13 +21,14 @@ export default function Tasks() {
   const nav = useNav();
   const [tab, setTab] = useState('todo');
   const [filter, setFilter] = useState('all');
-  const all = tasksOf(snap, dep.id).sort(byDateTime);
+  const all = tasksWithMine(snap, dep.id).sort(byDateTime);
   const todo = all.filter((t) => statusOf(t) !== 'completed');
   const done = all.filter((t) => statusOf(t) === 'completed').sort((a, b) => (b.completedOn + String(b.completedAt).padStart(4, '0')).localeCompare(a.completedOn + String(a.completedAt).padStart(4, '0')));
 
   const tests = {
     all: () => true,
     mine: (t) => t.assigneeId === me.id,
+    personal: (t) => t.personal,
     unassigned: (t) => ['unassigned', 'cover'].includes(statusOf(t)),
     overdue: (t) => statusOf(t) === 'overdue',
   };

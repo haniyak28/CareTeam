@@ -45,6 +45,7 @@ All return `{ data, state }`, where `state` is the caller's fresh snapshot. All 
 | `POST /api/dependents/join` | `{ code, role? }` | `404` unknown code, `409` already a member |
 | `PATCH /api/dependents/:id` | `{ name?, relation?, age?, nextAppointment?, instructions?, medications?[], contacts?[] }` | |
 | `POST /api/tasks` | `{ dependentId, title, date, time, by, category?, repeat?, description?, instructions?, assigneeId? }` | Returns `{ id }`. Notifies the assignee, or the circle if there is no owner. |
+| `POST /api/tasks` with `personal: true` | `{ title, date, time, by, category?, … }` (no `dependentId`) | A private task owned by the caller. Never appears in anyone else's snapshot (`404` for others), creates no updates or notifications, and rejects assign, claim, cover and comments (`400`). |
 | `PATCH /api/tasks/:id` | any of the task fields above | Completed tasks must be reopened first (`409`) |
 | `DELETE /api/tasks/:id` | | Notifies the assignee |
 | `POST /api/tasks/:id/assign` | `{ assigneeId \| null }` | `null` unassigns. Clears a cover request and tells the requester who will cover. |

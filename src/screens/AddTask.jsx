@@ -13,7 +13,7 @@ export default function AddTask() {
   const { snap, dependent: dep, draft, setDraft, run } = useStore();
   const nav = useNav();
   const editing = nav.params.id ? snap.tasks.find((t) => t.id === nav.params.id) : null;
-  const [local, setLocal] = useState(() => (editing ? { title: editing.title, description: editing.description, category: editing.category, date: editing.date, time: editing.time, by: editing.by, instructions: editing.instructions, repeat: editing.repeat } : null));
+  const [local, setLocal] = useState(() => (editing ? { personal: editing.personal, title: editing.title, description: editing.description, category: editing.category, date: editing.date, time: editing.time, by: editing.by, instructions: editing.instructions, repeat: editing.repeat } : null));
   const [errors, setErrors] = useState({});
   const v = editing ? local : draft ?? blankDraft();
   const set = (patch) => (editing ? setLocal((x) => ({ ...x, ...patch })) : setDraft(patch));
@@ -32,8 +32,8 @@ export default function AddTask() {
       if (res.ok) nav.back();
       return;
     }
-    const res = await run('addTask', { ...v, title: v.title.trim(), dependentId: dep.id, assigneeId: v.assigneeId ?? null }, {
-      success: assignee ? `Task added. ${assignee.first} will be notified.` : 'Task added. Your care circle can see it needs an owner.',
+    const res = await run('addTask', { ...v, title: v.title.trim(), dependentId: v.personal ? null : dep.id, personal: v.personal, assigneeId: v.personal ? null : v.assigneeId ?? null }, {
+      success: v.personal ? 'Added to your own list. Only you can see it.' : assignee ? `Task added. ${assignee.first} will be notified.` : 'Task added. Your care circle can see it needs an owner.',
     });
     if (res.ok) { setDraft(null); nav.reset('tasks'); }
   }
@@ -44,12 +44,16 @@ export default function AddTask() {
         <ErrorSummary errors={errors} prefix="task" />
         <TextField id="task-title" label="Task title" placeholder="e.g. Prescription pickup" value={v.title} onChange={(e) => set({ title: e.target.value })} error={errors.title} autoComplete="off" />
         <TextField label="Description" multiline rows={2} placeholder="e.g. Collect Robert’s monthly refills" value={v.description} onChange={(e) => set({ description: e.target.value })} />
-        <div className="field">
-          <span className="label">For</span>
-          <div className="static-row"><Avatar person={dep} size={32} /><span>{dep.name}</span>
-            {!editing && <button type="button" className="link" onClick={() => nav.go('dependents')}>Change</button>}
+        {!editing ? (
+          <Segmented legend="This task is for" name="personal" value={v.personal} onChange={(x) => set({ personal: x })}
+            options={[{ value: false, label: dep.first }, { value: true, label: 'Just me' }]} />
+        ) : (
+          <div className="field">
+            <span className="label">For</span>
+            <div className="static-row">{editing.personal ? <><Icon name="user" size={22} /><span>Just me (private)</span></> : <><Avatar person={dep} size={32} /><span>{dep.name}</span></>}</div>
           </div>
-        </div>
+        )}
+        {!editing && v.personal && <p className="banner"><Icon name="info" size={18} /><span>Only you can see this task. It won’t be shared or sent to your care circle. Good for things like a walk or your own groceries.</span></p>}
         <SelectField label="Category" options={CATEGORIES} value={v.category} onChange={(e) => set({ category: e.target.value })} />
         <div className="row">
           <TextField id="task-date" label="Date" type="date" value={v.date} onChange={(e) => set({ date: e.target.value })} error={errors.date} />
@@ -57,7 +61,7 @@ export default function AddTask() {
         </div>
         <Segmented legend="The time means" name="by" value={v.by} onChange={(x) => set({ by: x })} options={[{ value: true, label: 'Due by' }, { value: false, label: 'Starts at' }]} />
 
-        {!editing && (
+        {!editing && !v.personal && (
           <div className="field">
             <span className="label" id="assign-label">Assign to</span>
             <button type="button" className="select-like" aria-labelledby="assign-label assign-value" onClick={() => nav.go('availability', { mode: 'draft' })}>

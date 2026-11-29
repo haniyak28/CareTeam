@@ -25,6 +25,7 @@ This file maps each M3 evaluation finding (section 4.10 and the Version 2 low-fi
 | 15 | Hard to know something changed while away. | A **bell with unread count** on Home and a **Notifications** list. Opening a task marks its notifications read. | `Home.jsx`, `Notifications.jsx` |
 | 16 | The profile tab mixed personal and dependent details. | A separate **Your profile** screen: personal details, availability, notifications, text size, care spaces, sign out. | `Me.jsx` |
 | 17 | A second dependent ("Maya") felt unrealistic for the story. | The second space is **Lily**. Emily is deliberately **not** in it, so access control can be seen working. | `shared/engine.js` |
+| 18 | Not every task is about the dependent. Caregivers also have their own to-dos (a walk, their own groceries). | **Add a task → This task is for → Just me** makes a private task. Only you can see it, nobody is notified, and it appears on Home (**Just for you**), Tasks (**Just me** filter) and the Calendar. Assigning, cover and comments are hidden because they don't apply. | `AddTask.jsx`, `Home.jsx`, `Tasks.jsx`, `shared/engine.js` |
 
 ## Not incorporated (with reasons)
 

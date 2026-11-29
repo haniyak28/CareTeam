@@ -13,6 +13,10 @@ export const circleOf = (snap, dep) =>
 export const roleIn = (dep, userId) => dep.members.find((m) => m.userId === userId)?.role ?? '';
 
 export const tasksOf = (snap, depId) => snap.tasks.filter((t) => t.dependentId === depId);
+/** Tasks only I can see (no care space). */
+export const personalTasks = (snap) => snap.tasks.filter((t) => !t.dependentId);
+/** Everything on my plate for one care space: its tasks plus my personal ones. */
+export const tasksWithMine = (snap, depId) => [...tasksOf(snap, depId), ...personalTasks(snap)];
 export const statusOf = (task) => taskStatus(task, now());
 
 export const STATUS_LABEL = {
@@ -38,6 +42,7 @@ export function todayScope(tasks) {
 
 export function ownerLine(snap, task) {
   const status = statusOf(task);
+  if (task.personal) return status === 'completed' ? 'Done' : 'Just for you';
   if (status === 'completed') return `Done by ${userById(snap, task.completedBy)?.first ?? 'someone'}`;
   if (status === 'cover') return `${userById(snap, task.coverRequest.by)?.first ?? 'Someone'} needs cover`;
   if (!task.assigneeId) return 'No caregiver assigned';

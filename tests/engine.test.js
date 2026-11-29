@@ -140,3 +140,23 @@ test('notifications can be marked read', () => {
   run(db, 'ahmed', 'markNotificationsRead', {});
   assert.ok(viewFor(db, 'u_ahmed', NOW).notifications.every((n) => n.read));
 });
+
+test('personal tasks are private, owned by the creator and never notify anyone', () => {
+  const db = fresh();
+  const { data } = run(db, 'sarah', 'addTask', { title: 'Take a walk', date: TODAY, time: '18:00', personal: true });
+  const task = db.tasks.find((t) => t.id === data.id);
+  assert.equal(task.dependentId, null);
+  assert.equal(task.assigneeId, 'u_sarah');
+  assert.equal(db.notifications.filter((n) => n.text.includes('Take a walk')).length, 0);
+  assert.equal(db.updates.some((u) => u.title.includes('Take a walk')), false);
+  assert.ok(viewFor(db, 'u_sarah').tasks.some((t) => t.id === data.id));
+  assert.ok(!viewFor(db, 'u_ahmed').tasks.some((t) => t.id === data.id));
+  assert.throws(() => run(db, 'ahmed', 'completeTask', { id: data.id }), (e) => e.status === 404);
+  assert.throws(() => run(db, 'sarah', 'assignTask', { id: data.id, assigneeId: 'u_ahmed' }), (e) => e.code === 'invalid');
+  const done = run(db, 'sarah', 'completeTask', { id: data.id });
+  assert.match(done.data.summary, /^Done:/);
+  run(db, 'sarah', 'undoComplete', { id: data.id });
+  run(db, 'sarah', 'updateTask', { id: data.id, title: 'Long walk' });
+  run(db, 'sarah', 'deleteTask', { id: data.id });
+  assert.ok(!db.tasks.some((t) => t.id === data.id));
+});

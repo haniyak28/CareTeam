@@ -38,7 +38,8 @@ Sign in with **Continue as Sarah / Ahmed / Emily** (password `careteam` if you t
 3. As Sarah, try **I can't make it** on a task you own, then as Emily tap **I can cover**.
 4. **Add a task**, choose a caregiver, edit **My availability** from the assign screen and watch it return you to the task.
 5. **Robert's profile** → circle, invite code, **Edit**. **Care spaces** → create a space or join Lily's with code `LILY2026` (Emily is not in that space, so she never sees it).
-6. **Your profile** → text size, view as another caregiver, reset demo data.
+6. **Add a task → Just me** for something private like “Take a walk”. Only you can see it.
+7. **Your profile** → text size, view as another caregiver, reset demo data.
 
 The demo clock uses the real date and starts at 9:41 AM, then runs in real time, so "today", "overdue" and "Yesterday" are always right. It resets when the date changes.
 

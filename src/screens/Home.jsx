@@ -4,7 +4,7 @@ import DependentSwitcher from '../components/DependentSwitcher';
 import { Avatar, Button, Icon } from '../components/ui';
 import { useStore } from '../state/store';
 import { useNav } from '../state/nav';
-import { byDateTime, statusOf, tasksOf, todayScope, userById } from '../lib/selectors';
+import { byDateTime, personalTasks, statusOf, tasksOf, todayScope, userById } from '../lib/selectors';
 import { greeting, headerDate, now, stampLabel } from '../lib/time';
 
 const VERB = { completed: 'completed a task', assigned: 'assigned a task', added: 'added a task', cover: 'asked for cover', comment: 'commented on a task' };
@@ -26,6 +26,7 @@ export default function Home() {
   const attention = all.filter((t) => ['unassigned', 'overdue', 'cover'].includes(statusOf(t))).sort(byDateTime);
   const upNext = all.filter((t) => !['completed', 'overdue', 'unassigned', 'cover'].includes(statusOf(t)) && t.date >= today).sort(byDateTime).slice(0, 3);
   const latest = snap.updates.find((u) => u.dependentId === dep.id);
+  const mineOnly = personalTasks(snap).filter((t) => statusOf(t) !== 'completed' && t.date <= today).sort(byDateTime);
   const nothingNeeded = !myNotices.length && !attention.length;
 
   const quick = (t) => {
@@ -84,6 +85,13 @@ export default function Home() {
           </div>
         )}
       </section>
+
+      {mineOnly.length > 0 && (
+        <section aria-labelledby="mine-h" className="section">
+          <div className="section__head"><h2 id="mine-h">Just for you</h2><button type="button" className="link" onClick={() => nav.reset('tasks')}>All tasks</button></div>
+          {mineOnly.slice(0, 3).map((t) => <TaskCard key={t.id} task={t} showDay />)}
+        </section>
+      )}
 
       <section aria-labelledby="next-h" className="section">
         <div className="section__head">

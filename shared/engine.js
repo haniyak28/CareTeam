@@ -55,8 +55,14 @@ function requireDep(db, depId, actorId) {
 function requireTask(db, taskId, actorId) {
   const task = byId(db.tasks, taskId);
   if (!task) fail('not_found', 'That task no longer exists.', 404);
+  // Personal tasks (no dependent) belong to one person and are invisible to everyone else.
+  if (!task.dependentId) {
+    if (task.createdBy !== actorId) fail('not_found', 'That task no longer exists.', 404);
+    return { task, dep: null };
+  }
   return { task, dep: requireDep(db, task.dependentId, actorId) };
 }
+const sharedOnly = (dep, what) => { if (!dep) fail('invalid', `${what} only applies to tasks for a care space.`); };
 
 const nowOf = (db, nowMs) => clockNow(db.clock, nowMs);
 
@@ -176,7 +182,7 @@ export function viewFor(db, userId, nowMs = Date.now()) {
     me: { ...publicUser(me), email: cred?.email ?? '' },
     users: db.users.filter((u) => peers.has(u.id)).map(publicUser),
     dependents: deps.map((d) => ({ ...d, inviteCode: d.inviteCode })),
-    tasks: db.tasks.filter((t) => depIds.has(t.dependentId)),
+    tasks: db.tasks.filter((t) => (t.dependentId ? depIds.has(t.dependentId) : t.createdBy === userId)),
     updates: db.updates.filter((u) => depIds.has(u.dependentId)).slice(0, 200),
     notifications: db.notifications.filter((n) => n.userId === userId).slice(0, 60),
     availability,
@@ -264,6 +270,16 @@ const COMMANDS = {
   },
 
   addTask(db, a, p, now) {
+    if (!p.dependentId || p.personal) {
+      // A task just for me: no care space, no notifications, owned by the creator.
+      const f = taskFields(db, null, { ...p, assigneeId: null }, null);
+      const task = {
+        id: newId('t'), dependentId: null, personal: true, state: 'todo', coverRequest: null, comments: [], completedBy: null, completedOn: null,
+        completedAt: null, handoffNote: '', completionUpdateId: null, createdBy: a, createdAt: now.minutes, ...f, assigneeId: a,
+      };
+      db.tasks.push(task);
+      return { data: { id: task.id }, touched: ['tasks'] };
+    }
     const dep = requireDep(db, p.dependentId, a);
     const f = taskFields(db, dep, p, null);
     const task = {
@@ -281,9 +297,10 @@ const COMMANDS = {
   updateTask(db, a, p, now) {
     const { task, dep } = requireTask(db, p.id, a);
     if (task.state === 'done' && Object.keys(p).some((k) => k !== 'id' && k !== 'comments')) fail('conflict', 'Reopen this task before editing it.', 409);
-    const patch = taskFields(db, dep, p, task);
+    const patch = taskFields(db, dep, dep ? p : { ...p, assigneeId: null }, task);
     if ('state' in p) patch.state = oneOf(p.state, ['todo', 'in-progress'], 'Status');
     Object.assign(task, patch);
+    if (!dep) return { touched: ['tasks'] };
     if (Object.keys(p).some((k) => ['title', 'date', 'time', 'category', 'description', 'instructions', 'repeat', 'by'].includes(k))) {
       pushUpdate(db, now, { dependentId: dep.id, authorId: a, kind: 'edited', taskId: task.id, title: `Edited task: ${task.title}` });
       if (task.assigneeId) notify(db, now, a, [task.assigneeId], { kind: 'edited', taskId: task.id, dependentId: dep.id, text: `${first(db, a)} changed “${task.title}”.` });
@@ -294,6 +311,7 @@ const COMMANDS = {
   deleteTask(db, a, p, now) {
     const { task, dep } = requireTask(db, p.id, a);
     db.tasks = db.tasks.filter((t) => t.id !== task.id);
+    if (!dep) return { touched: ['tasks'] };
     pushUpdate(db, now, { dependentId: dep.id, authorId: a, kind: 'removed', title: `Removed task: ${task.title}` });
     if (task.assigneeId) notify(db, now, a, [task.assigneeId], { kind: 'removed', dependentId: dep.id, text: `${first(db, a)} removed “${task.title}”.` });
     return { touched: ['tasks', 'updates', 'notifications'] };
@@ -301,6 +319,7 @@ const COMMANDS = {
 
   assignTask(db, a, p, now) {
     const { task, dep } = requireTask(db, p.id, a);
+    sharedOnly(dep, 'Assigning');
     if (task.state === 'done') fail('conflict', 'This task is already completed.', 409);
     const to = p.assigneeId ?? null;
     if (to && !isMember(dep, to)) fail('invalid', 'You can only assign people in this care circle.');
@@ -322,7 +341,8 @@ const COMMANDS = {
   },
 
   claimTask(db, a, p, now) {
-    const { task } = requireTask(db, p.id, a);
+    const { task, dep } = requireTask(db, p.id, a);
+    sharedOnly(dep, 'Taking a task');
     if (task.state === 'done') fail('conflict', 'This task is already completed.', 409);
     if (task.assigneeId === a && !task.coverRequest) fail('conflict', 'You are already responsible for this task.', 409);
     if (task.assigneeId && !task.coverRequest && task.assigneeId !== a) fail('conflict', `${first(db, task.assigneeId)} already owns this task. Ask to reassign it instead.`, 409);
@@ -331,6 +351,7 @@ const COMMANDS = {
 
   requestCover(db, a, p, now) {
     const { task, dep } = requireTask(db, p.id, a);
+    sharedOnly(dep, 'Asking for cover');
     if (task.assigneeId !== a) fail('forbidden', 'Only the person responsible can ask for cover.', 403);
     if (task.state === 'done') fail('conflict', 'This task is already completed.', 409);
     if (task.coverRequest) fail('conflict', 'Cover has already been requested.', 409);
@@ -360,6 +381,7 @@ const COMMANDS = {
     task.completedOn = now.date;
     task.completedAt = now.minutes;
     task.handoffNote = note;
+    if (!dep) return { data: { summary: `Done: ${formatMinutes(now.minutes)}. Nice work!` }, touched: ['tasks'] };
     const upd = pushUpdate(db, now, { dependentId: dep.id, authorId: a, kind: 'completed', taskId: task.id, title: `Completed: ${task.title}`, body: share ? note : '' });
     task.completionUpdateId = upd.id;
     notify(db, now, a, [task.createdBy, task.assigneeId], { kind: 'completed', taskId: task.id, dependentId: dep.id, text: `${first(db, a)} completed “${task.title}” at ${formatMinutes(now.minutes)}.` });
@@ -377,6 +399,7 @@ const COMMANDS = {
 
   addComment(db, a, p, now) {
     const { task, dep } = requireTask(db, p.id, a);
+    sharedOnly(dep, 'Comments');
     const body = text(p.text, 'Comment', { required: true, max: 500 });
     task.comments.push({ id: newId('c'), by: a, date: now.date, at: now.minutes, text: body });
     pushUpdate(db, now, { dependentId: dep.id, authorId: a, kind: 'comment', taskId: task.id, title: `Commented on ${task.title}`, body });

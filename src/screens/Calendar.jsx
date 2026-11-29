@@ -4,7 +4,7 @@ import TaskCard from '../components/TaskCard';
 import { Button, Icon } from '../components/ui';
 import { useStore } from '../state/store';
 import { useNav } from '../state/nav';
-import { byDateTime, tasksOf } from '../lib/selectors';
+import { byDateTime, tasksWithMine } from '../lib/selectors';
 import { addDays, dayOfMonth, longDate, monthName, today, weekStart, weekdayName, yearOf } from '../lib/time';
 
 const LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -16,7 +16,7 @@ export default function Calendar() {
   const td = today();
   const [selected, setSelected] = useState(td);
   const [start, setStart] = useState(weekStart(td));
-  const all = tasksOf(snap, dep.id);
+  const all = tasksWithMine(snap, dep.id);
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const dayTasks = all.filter((t) => t.date === selected).sort(byDateTime);
   const shift = (n) => { const next = addDays(start, n * 7); setStart(next); setSelected(next); };

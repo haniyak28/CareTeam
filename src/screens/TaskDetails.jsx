@@ -31,7 +31,7 @@ export default function TaskDetails() {
   }
 
   const status = statusOf(task);
-  const dep = depById(snap, task.dependentId);
+  const dep = task.personal ? null : depById(snap, task.dependentId);
   const owner = task.assigneeId ? userById(snap, task.assigneeId) : null;
   const doneBy = task.completedBy ? userById(snap, task.completedBy) : null;
   const done = status === 'completed';
@@ -62,12 +62,12 @@ export default function TaskDetails() {
       )}
 
       <section className="info-card" aria-label="Task summary">
-        <div className="info-row"><Avatar person={dep} size={36} /><div><span className="info-row__label">For</span><span>{dep.name}</span></div></div>
+        <div className="info-row">{dep ? <Avatar person={dep} size={36} /> : <span className="info-row__icon"><Icon name="user" size={20} /></span>}<div><span className="info-row__label">For</span><span>{dep ? dep.name : 'Just me (only you can see this)'}</span></div></div>
         <div className="info-row"><span className="info-row__icon"><Icon name="clock" size={20} /></span><div><span className="info-row__label">{task.by ? 'Due' : 'When'}</span><span>{dueLabel(task)}</span></div></div>
-        <div className="info-row">
+        {dep && <div className="info-row">
           <span className="info-row__icon"><Icon name="users" size={20} /></span>
           <div><span className="info-row__label">Responsible</span><span>{owner ? `${owner.first}${iOwn ? ' (you)' : ''}` : 'Nobody yet. This task needs an owner.'}</span></div>
-        </div>
+        </div>}
         {task.repeat !== 'Does not repeat' && <div className="info-row"><span className="info-row__icon"><Icon name="swap" size={20} /></span><div><span className="info-row__label">Repeats</span><span>{task.repeat}</span></div></div>}
       </section>
 
@@ -77,7 +77,7 @@ export default function TaskDetails() {
           {task.handoffNote ? <p className="prewrap">{task.handoffNote}</p> : <p className="muted">No handoff note was added.</p>}
           <div className="btn-row">
             {task.completedBy === me.id && <Button variant="secondary" onClick={() => run('undoComplete', { id: task.id }, { success: 'Undone. The task is open again.' })}>Undo</Button>}
-            <Button variant="secondary" onClick={() => nav.reset('updates')}>View shared update</Button>
+            {dep && <Button variant="secondary" onClick={() => nav.reset('updates')}>View shared update</Button>}
           </div>
         </section>
       )}
@@ -89,7 +89,7 @@ export default function TaskDetails() {
         </section>
       )}
 
-      <section className="section" aria-labelledby="comments-h">
+      {dep && <section className="section" aria-labelledby="comments-h">
         <h2 id="comments-h">Comments</h2>
         {task.comments.length ? (
           <ul className="plain comments">
@@ -108,15 +108,15 @@ export default function TaskDetails() {
           <TextField label="Add a comment" multiline rows={2} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="e.g. I’ll pick this up on my way home." />
           <Button type="submit" variant="secondary" icon="send" disabled={!comment.trim()}>Post comment</Button>
         </form>
-      </section>
+      </section>}
 
       {!done && (
         <section className="section" aria-label="Task actions">
           <div className="stack">
             <Button onClick={() => nav.go('complete', { id: task.id })}>Mark complete &amp; add note</Button>
-            {!owner && <Button variant="secondary" onClick={() => run('claimTask', { id: task.id }, { success: `You’re on it: ${task.title}.` })}>Take this task</Button>}
-            <Button variant="secondary" onClick={() => nav.go('availability', { mode: 'task', taskId: task.id })}>{owner ? 'Reassign to…' : `Assign to…`}</Button>
-            {iOwn && !task.coverRequest && <Button variant="secondary" onClick={() => nav.go('cover', { id: task.id })}>I can’t make it</Button>}
+            {dep && !owner && <Button variant="secondary" onClick={() => run('claimTask', { id: task.id }, { success: `You’re on it: ${task.title}.` })}>Take this task</Button>}
+            {dep && <Button variant="secondary" onClick={() => nav.go('availability', { mode: 'task', taskId: task.id })}>{owner ? 'Reassign to…' : `Assign to…`}</Button>}
+            {dep && iOwn && !task.coverRequest && <Button variant="secondary" onClick={() => nav.go('cover', { id: task.id })}>I can’t make it</Button>}
             <Button variant="ghost" icon="edit" onClick={() => nav.go('addTask', { id: task.id })}>Edit task</Button>
             {!confirmDelete
               ? <Button variant="danger" icon="trash" onClick={() => setConfirmDelete(true)}>Delete task</Button>
