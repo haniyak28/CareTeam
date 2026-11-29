@@ -102,6 +102,34 @@ function notify(db, now, actorId, userIds, fields) {
 const first = (db, id) => userOf(db, id)?.first ?? 'Someone';
 
 // ---------------------------------------------------------------- seed data
+const SEED_USER_IDS = ['u_sarah', 'u_ahmed', 'u_emily'];
+const SEED_DEPENDENT_IDS = ['d_robert', 'd_lily'];
+
+/**
+ * Fresh demo data dated to today that KEEPS everything people created themselves: accounts, their
+ * care spaces (with tasks and updates), personal tasks, availability and circle memberships.
+ * Used when the demo day rolls over and by "Reset demo data", so nobody loses their account.
+ */
+export function reseedKeepingAccounts(old, todayDate, nowMs = Date.now()) {
+  const fresh = seedDb(todayDate, nowMs);
+  if (!old) return fresh;
+  const mine = new Set(old.users.filter((u) => !SEED_USER_IDS.includes(u.id)).map((u) => u.id));
+  const ownDeps = old.dependents.filter((d) => !SEED_DEPENDENT_IDS.includes(d.id));
+  const ownDepIds = new Set(ownDeps.map((d) => d.id));
+  fresh.users.push(...old.users.filter((u) => mine.has(u.id)));
+  fresh.credentials.push(...old.credentials.filter((c) => mine.has(c.userId)));
+  fresh.dependents.push(...ownDeps);
+  for (const dep of fresh.dependents.filter((d) => SEED_DEPENDENT_IDS.includes(d.id))) {
+    const before = old.dependents.find((d) => d.id === dep.id);
+    for (const m of before?.members ?? []) if (mine.has(m.userId) && !dep.members.some((x) => x.userId === m.userId)) dep.members.push(m);
+  }
+  fresh.tasks.push(...old.tasks.filter((t) => ownDepIds.has(t.dependentId) || (!t.dependentId && mine.has(t.createdBy))));
+  fresh.updates.push(...old.updates.filter((u) => ownDepIds.has(u.dependentId)));
+  fresh.notifications.unshift(...old.notifications.filter((n) => mine.has(n.userId)));
+  for (const id of mine) if (old.availability?.[id]) fresh.availability[id] = old.availability[id];
+  return fresh;
+}
+
 export function seedDb(todayDate, nowMs = Date.now(), startMinutes = 9 * 60 + 41) {
   const d = (n) => addDays(todayDate, n);
   const mk = (o) => ({

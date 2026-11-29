@@ -1,4 +1,4 @@
-import { applyCommand, DEMO_PASSWORD, DomainError, findUserByEmail, registerUser, seedDb, viewFor } from '../../shared/engine.js';
+import { applyCommand, DEMO_PASSWORD, DomainError, findUserByEmail, registerUser, reseedKeepingAccounts, seedDb, viewFor } from '../../shared/engine.js';
 import { toDateStr } from '../../shared/time.js';
 import { ApiError } from './errors';
 
@@ -38,12 +38,15 @@ export function createLocalApi() {
   async function load() {
     let store = null;
     try { store = JSON.parse(safe.get(DB_KEY)); } catch { /* corrupt */ }
-    // The demo data is dated relative to the day it was created; start fresh on a new day.
-    if (!store?.db || store.db.clock.date !== toDateStr(new Date())) {
-      const keepUser = null;
+    if (!store?.db) {
       store = await freshStore();
       safe.set(DB_KEY, JSON.stringify(store));
-      if (!keepUser) safe.del(USER_KEY);
+      safe.del(USER_KEY);
+    } else if (store.db.clock.date !== toDateStr(new Date())) {
+      // The demo data is dated relative to the day it was created. On a new day, re-date it but keep
+      // every account and everything people created, so they can still sign in with their details.
+      store.db = reseedKeepingAccounts(store.db, toDateStr(new Date()));
+      safe.set(DB_KEY, JSON.stringify(store));
     }
     return store;
   }
@@ -99,10 +102,10 @@ export function createLocalApi() {
       return { data, state: viewFor(store.db, id) };
     },
     async resetDemo() {
-      const keep = safe.get(USER_KEY);
-      const store = await freshStore();
+      const old = await load();
+      const fresh = await freshStore();
+      const store = { db: reseedKeepingAccounts(old.db, toDateStr(new Date())), secrets: { ...old.secrets, ...fresh.secrets } };
       safe.set(DB_KEY, JSON.stringify(store));
-      if (keep && !store.db.users.some((u) => u.id === keep)) safe.del(USER_KEY);
       channel?.postMessage('change');
       return null;
     },

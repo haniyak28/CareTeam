@@ -160,3 +160,20 @@ test('personal tasks are private, owned by the creator and never notify anyone',
   run(db, 'sarah', 'deleteTask', { id: data.id });
   assert.ok(!db.tasks.some((t) => t.id === data.id));
 });
+
+test('reseedKeepingAccounts keeps accounts, their spaces, personal tasks and memberships', async () => {
+  const { reseedKeepingAccounts, registerUser: reg } = await import('../shared/engine.js');
+  const db = fresh();
+  const user = reg(db, { name: 'Zed Newuser', email: 'zed@example.com', inviteCode: 'LILY2026' }, NOW);
+  const { data } = applyCommand(db, user.id, 'createDependent', { name: 'Nora Test' }, NOW);
+  applyCommand(db, user.id, 'addTask', { title: 'My walk', date: TODAY, time: '18:00', personal: true }, NOW);
+  applyCommand(db, user.id, 'addTask', { dependentId: data.id, title: 'Nora meds', date: TODAY, time: '09:00' }, NOW);
+  const next = reseedKeepingAccounts(db, '2026-06-17', NOW);
+  assert.ok(next.users.some((u) => u.id === user.id));
+  assert.ok(next.credentials.some((c) => c.email === 'zed@example.com'));
+  assert.ok(next.dependents.some((d) => d.id === data.id));
+  assert.ok(next.dependents.find((d) => d.id === 'd_lily').members.some((m) => m.userId === user.id));
+  assert.ok(next.tasks.some((t) => t.title === 'My walk') && next.tasks.some((t) => t.title === 'Nora meds'));
+  assert.equal(next.clock.date, '2026-06-17');
+  assert.equal(next.tasks.filter((t) => t.id === 't_meds').length, 1);
+});

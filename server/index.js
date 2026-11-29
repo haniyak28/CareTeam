@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { applyCommand, DomainError, DEMO_PASSWORD, findUserByEmail, registerUser, seedDb, viewFor } from '../shared/engine.js';
+import { applyCommand, DomainError, DEMO_PASSWORD, findUserByEmail, registerUser, reseedKeepingAccounts, seedDb, viewFor } from '../shared/engine.js';
 import { matchEndpoint } from '../shared/endpoints.js';
 import { toDateStr } from '../shared/time.js';
 import { openStore } from './store.js';
@@ -35,9 +35,10 @@ export async function createApp({ dbFile = path.join(ROOT, 'data', 'careteam.db'
   let db = store.load();
 
   function seedAll() {
-    db = seedDb(toDateStr(new Date()));
+    // Reset demo data, but keep accounts that people created (and what they own).
+    db = reseedKeepingAccounts(db, toDateStr(new Date()));
     store.replaceAll(db);
-    for (const u of db.users) store.setSecret(u.id, hashPassword(DEMO_PASSWORD));
+    for (const u of db.users.filter((x) => ['u_sarah', 'u_ahmed', 'u_emily'].includes(x.id))) store.setSecret(u.id, hashPassword(DEMO_PASSWORD));
   }
   if (!db) seedAll();
 

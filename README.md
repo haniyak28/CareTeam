@@ -41,6 +41,8 @@ Sign in with **Continue as Sarah / Ahmed / Emily** (password `careteam` if you t
 6. **Add a task → Just me** for something private like “Take a walk”. Only you can see it.
 7. **Your profile** → text size, view as another caregiver, reset demo data.
 
+**Accounts are saved.** Create an account and you can sign in again later with the same email and password. With the server, accounts live in `data/careteam.db`. In no-server mode they live in that browser's storage (so a different browser or device won't know them). Neither the new-day refresh nor **Reset demo data** removes accounts, the care spaces they created, or their personal tasks. Only the sample data is refreshed.
+
 The demo clock uses the real date and starts at 9:41 AM, then runs in real time, so "today", "overdue" and "Yesterday" are always right. It resets when the date changes.
 
 ## How it is built
