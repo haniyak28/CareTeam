@@ -116,6 +116,7 @@ export function reseedKeepingAccounts(old, todayDate, nowMs = Date.now()) {
   const mine = new Set(old.users.filter((u) => !SEED_USER_IDS.includes(u.id)).map((u) => u.id));
   const ownDeps = old.dependents.filter((d) => !SEED_DEPENDENT_IDS.includes(d.id));
   const ownDepIds = new Set(ownDeps.map((d) => d.id));
+  for (const u of fresh.users) { const prev = old.users.find((x) => x.id === u.id); if (prev?.customCategories) u.customCategories = prev.customCategories; }
   fresh.users.push(...old.users.filter((u) => mine.has(u.id)));
   fresh.credentials.push(...old.credentials.filter((c) => mine.has(c.userId)));
   fresh.dependents.push(...ownDeps);
@@ -207,7 +208,7 @@ export function viewFor(db, userId, nowMs = Date.now()) {
   for (const id of peers) if (db.availability[id]) availability[id] = db.availability[id];
   return {
     clock: { ...clockNow(db.clock, nowMs), serverMs: nowMs },
-    me: { ...publicUser(me), email: cred?.email ?? '' },
+    me: { ...publicUser(me), email: cred?.email ?? '', categories: me.customCategories ?? [] },
     users: db.users.filter((u) => peers.has(u.id)).map(publicUser),
     dependents: deps.map((d) => ({ ...d, inviteCode: d.inviteCode })),
     tasks: db.tasks.filter((t) => (t.dependentId ? depIds.has(t.dependentId) : t.createdBy === userId)),
@@ -219,12 +220,21 @@ export function viewFor(db, userId, nowMs = Date.now()) {
 
 // ---------------------------------------------------------------- commands
 // Each command mutates `db`, returns { data?, touched: [collections] } and may throw DomainError.
-const taskFields = (db, dep, p, existing) => {
+const MAX_CUSTOM_CATEGORIES = 20;
+/** A task category is a built-in one, one of the actor's own, or (when editing) the category the task already has. */
+const categoryFor = (db, actorId, value, existing) => {
+  const name = text(value ?? 'Other', 'Category', { required: true, max: 30 });
+  const own = userOf(db, actorId)?.customCategories ?? [];
+  if (CATEGORIES.includes(name) || own.includes(name) || existing?.category === name) return name;
+  return fail('invalid', 'Category is not valid. Add it to your categories first.');
+};
+
+const taskFields = (db, dep, p, existing, actorId) => {
   const out = {};
   if (!existing || 'title' in p) out.title = text(p.title, 'Title', { required: true, max: 120 });
   if (!existing || 'description' in p) out.description = text(p.description, 'Description', { max: 600 });
   if (!existing || 'instructions' in p) out.instructions = text(p.instructions, 'Instructions', { max: 1200 });
-  if (!existing || 'category' in p) out.category = oneOf(p.category ?? 'Other', CATEGORIES, 'Category');
+  if (!existing || 'category' in p) out.category = categoryFor(db, actorId, p.category, existing);
   if (!existing || 'repeat' in p) out.repeat = oneOf(p.repeat ?? 'Does not repeat', REPEATS, 'Repeat');
   if (!existing || 'date' in p) out.date = date(p.date);
   if (!existing || 'time' in p) out.time = time(p.time);
@@ -244,6 +254,23 @@ const COMMANDS = {
       u.first = u.name.split(/\s+/)[0];
     }
     if ('phone' in p) u.phone = text(p.phone, 'Phone', { max: 30 });
+    return { touched: ['users'] };
+  },
+
+  addCategory(db, a, p) {
+    const u = userOf(db, a);
+    const name = text(p.name, 'Category name', { required: true, max: 30 });
+    const list = u.customCategories ?? [];
+    const taken = [...CATEGORIES, ...list].some((c) => c.toLowerCase() === name.toLowerCase());
+    if (taken) fail('conflict', `You already have a category called “${name}”.`, 409);
+    if (list.length >= MAX_CUSTOM_CATEGORIES) fail('invalid', `You can have up to ${MAX_CUSTOM_CATEGORIES} of your own categories.`);
+    u.customCategories = [...list, name];
+    return { data: { name }, touched: ['users'] };
+  },
+
+  removeCategory(db, a, p) {
+    const u = userOf(db, a);
+    u.customCategories = (u.customCategories ?? []).filter((c) => c !== p.name);
     return { touched: ['users'] };
   },
 
@@ -300,7 +327,7 @@ const COMMANDS = {
   addTask(db, a, p, now) {
     if (!p.dependentId || p.personal) {
       // A task just for me: no care space, no notifications, owned by the creator.
-      const f = taskFields(db, null, { ...p, assigneeId: null }, null);
+      const f = taskFields(db, null, { ...p, assigneeId: null }, null, a);
       const task = {
         id: newId('t'), dependentId: null, personal: true, state: 'todo', coverRequest: null, comments: [], completedBy: null, completedOn: null,
         completedAt: null, handoffNote: '', completionUpdateId: null, createdBy: a, createdAt: now.minutes, ...f, assigneeId: a,
@@ -309,7 +336,7 @@ const COMMANDS = {
       return { data: { id: task.id }, touched: ['tasks'] };
     }
     const dep = requireDep(db, p.dependentId, a);
-    const f = taskFields(db, dep, p, null);
+    const f = taskFields(db, dep, p, null, a);
     const task = {
       id: newId('t'), dependentId: dep.id, state: 'todo', coverRequest: null, comments: [], completedBy: null, completedOn: null,
       completedAt: null, handoffNote: '', completionUpdateId: null, createdBy: a, createdAt: now.minutes, ...f,
@@ -325,7 +352,7 @@ const COMMANDS = {
   updateTask(db, a, p, now) {
     const { task, dep } = requireTask(db, p.id, a);
     if (task.state === 'done' && Object.keys(p).some((k) => k !== 'id' && k !== 'comments')) fail('conflict', 'Reopen this task before editing it.', 409);
-    const patch = taskFields(db, dep, dep ? p : { ...p, assigneeId: null }, task);
+    const patch = taskFields(db, dep, dep ? p : { ...p, assigneeId: null }, task, a);
     if ('state' in p) patch.state = oneOf(p.state, ['todo', 'in-progress'], 'Status');
     Object.assign(task, patch);
     if (!dep) return { touched: ['tasks'] };

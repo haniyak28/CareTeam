@@ -2,6 +2,8 @@
 // The server matches requests with it; the browser's HTTP client builds requests from it.
 export const ENDPOINTS = {
   updateMe: ['PATCH', '/api/me'],
+  addCategory: ['POST', '/api/me/categories'],
+  removeCategory: ['POST', '/api/me/categories/remove'],
   createDependent: ['POST', '/api/dependents'],
   joinDependent: ['POST', '/api/dependents/join'],
   updateDependent: ['PATCH', '/api/dependents/:id'],

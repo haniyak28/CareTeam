@@ -41,6 +41,8 @@ All return `{ data, state }`, where `state` is the caller's fresh snapshot. All 
 | Method and path | Body | Notes |
 | --- | --- | --- |
 | `PATCH /api/me` | `{ name?, phone? }` | |
+| `POST /api/me/categories` | `{ name }` | Adds a personal task category (1–30 characters, up to 20, not a duplicate of a built-in or your own, case-insensitive: `409`). Listed in `me.categories`. |
+| `POST /api/me/categories/remove` | `{ name }` | Tasks that already use it keep it. |
 | `POST /api/dependents` | `{ name, relation?, age?, myRole? }` | Creates a care space and an invite code. Returns `{ id }`. |
 | `POST /api/dependents/join` | `{ code, role? }` | `404` unknown code, `409` already a member |
 | `PATCH /api/dependents/:id` | `{ name?, relation?, age?, nextAppointment?, instructions?, medications?[], contacts?[] }` | |

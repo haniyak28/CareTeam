@@ -14,6 +14,8 @@ export default function Me() {
   const [name, setName] = useState(me.name);
   const [phone, setPhone] = useState(me.phone ?? '');
   const [error, setError] = useState('');
+  const [cat, setCat] = useState('');
+  const [catError, setCatError] = useState('');
   const unread = snap.notifications.filter((n) => !n.read).length;
 
   async function save(e) {
@@ -21,6 +23,13 @@ export default function Me() {
     if (!name.trim()) { setError('Enter your name.'); document.getElementById('me-name')?.focus(); return; }
     setError('');
     await run('updateMe', { name, phone }, { success: 'Your details were saved.' });
+  }
+
+  async function addCat(e) {
+    e.preventDefault();
+    if (!cat.trim()) return;
+    const res = await run('addCategory', { name: cat }, { success: `Added “${cat.trim()}”.` });
+    if (res.ok) { setCat(''); setCatError(''); } else setCatError(res.error);
   }
 
   return (
@@ -44,6 +53,25 @@ export default function Me() {
         <Button variant="secondary" icon="clock" onClick={() => nav.go('myAvailability')}>Edit my availability</Button>
         <Button variant="secondary" icon="bell" onClick={() => nav.go('notifications')}>Notifications{unread ? ` (${unread} unread)` : ''}</Button>
         <Button variant="secondary" icon="users" onClick={() => nav.go('dependents')}>Care spaces</Button>
+      </section>
+
+      <section className="section" aria-labelledby="cats-h">
+        <h2 id="cats-h">Your task categories</h2>
+        <p className="muted">Add your own, such as Exercise or Self-care. They appear when you add a task and are only in your list.</p>
+        {(me.categories ?? []).length > 0 && (
+          <ul className="plain stack">
+            {me.categories.map((c) => (
+              <li key={c} className="static-row">
+                <span>{c}</span>
+                <Button variant="ghost" aria-label={`Remove category ${c}`} onClick={() => run('removeCategory', { name: c }, { success: `Removed “${c}”. Tasks keep their category.` })}><Icon name="trash" size={20} /></Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form onSubmit={addCat} className="stack" noValidate>
+          <TextField label="New category" maxLength={30} value={cat} error={catError} onChange={(e) => { setCat(e.target.value); setCatError(''); }} />
+          <Button type="submit" variant="secondary" icon="plus" disabled={!cat.trim()}>Add category</Button>
+        </form>
       </section>
 
       <section className="section" aria-labelledby="disp-h">

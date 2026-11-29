@@ -177,3 +177,22 @@ test('reseedKeepingAccounts keeps accounts, their spaces, personal tasks and mem
   assert.equal(next.clock.date, '2026-06-17');
   assert.equal(next.tasks.filter((t) => t.id === 't_meds').length, 1);
 });
+
+test('custom categories: per user, validated, used by tasks, kept after removal', () => {
+  const db = fresh();
+  run(db, 'sarah', 'addCategory', { name: 'Exercise' });
+  throwsCode(() => run(db, 'sarah', 'addCategory', { name: 'exercise' }), 'conflict');
+  throwsCode(() => run(db, 'sarah', 'addCategory', { name: 'medication' }), 'conflict');
+  throwsCode(() => run(db, 'sarah', 'addCategory', { name: '   ' }), 'invalid');
+  assert.deepEqual(viewFor(db, 'u_sarah').me.categories, ['Exercise']);
+  assert.deepEqual(viewFor(db, 'u_ahmed').me.categories, []);
+  throwsCode(() => run(db, 'ahmed', 'addTask', { dependentId: 'd_robert', title: 'x', date: TODAY, time: '09:00', category: 'Exercise' }), 'invalid');
+  const { data } = run(db, 'sarah', 'addTask', { dependentId: 'd_robert', title: 'Stretch', date: TODAY, time: '09:00', category: 'Exercise' });
+  const task = db.tasks.find((t) => t.id === data.id);
+  assert.equal(task.category, 'Exercise');
+  // someone else can edit the task without losing the category; and removing the category keeps tasks intact
+  run(db, 'ahmed', 'updateTask', { id: data.id, title: 'Stretch more', category: 'Exercise' });
+  run(db, 'sarah', 'removeCategory', { name: 'Exercise' });
+  assert.equal(task.category, 'Exercise');
+  throwsCode(() => run(db, 'sarah', 'addTask', { dependentId: 'd_robert', title: 'y', date: TODAY, time: '09:00', category: 'Exercise' }), 'invalid');
+});
