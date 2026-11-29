@@ -366,3 +366,6 @@ input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: var(--
 .segmented--tabs .segmented__opt span { min-height: 48px; }
 .task-card__time .task-card__due { color: var(--primary-dark); margin-top: 2px; }
 .timeline__block { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(45deg, #8a5a00 0 4px, #f6d98f 4px 8px); }
+.progress-row { display: flex; flex-direction: column; gap: 6px; }
+.progress-row__head { display: flex; justify-content: space-between; gap: 12px; }
+.progress-card .progress-row + .progress-row, .progress-card .progress-card__sub + .progress-row { margin-top: 8px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.35); }

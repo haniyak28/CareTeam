@@ -21,6 +21,10 @@ export default function Home() {
   const pct = scope.length ? Math.round((done / scope.length) * 100) : 0;
   const headline = !scope.length ? 'Nothing planned today' : done === scope.length ? 'All done for today. Great teamwork!' : pct >= 50 ? 'Looking good, team' : 'A little teamwork goes a long way';
 
+  // "Your tasks": what is on my plate today, for this dependent plus anything personal.
+  const mineScope = [...todayScope(all.filter((t) => t.assigneeId === me.id)), ...todayScope(personalTasks(snap))];
+  const myPersonal = mineScope.filter((t) => t.personal);
+  const mineDone = mineScope.filter((t) => statusOf(t) === 'completed').length;
   const unread = snap.notifications.filter((n) => !n.read);
   const myNotices = unread.filter((n) => n.dependentId === dep.id && n.taskId && all.some((t) => t.id === n.taskId)).slice(0, 2);
   const attention = all.filter((t) => ['unassigned', 'overdue', 'cover'].includes(statusOf(t))).sort(byDateTime);
@@ -54,13 +58,12 @@ export default function Home() {
 
       <section className="progress-card" aria-labelledby="progress-h">
         <h2 id="progress-h">{headline}</h2>
-        <p className="progress-card__count">{done} of {scope.length} {scope.length === 1 ? 'task' : 'tasks'} completed today</p>
-        <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={scope.length} aria-valuenow={done} aria-label="Tasks completed today" aria-valuetext={`${done} of ${scope.length} ${scope.length === 1 ? 'task' : 'tasks'} completed`}>
-          <div className="progress__bar" style={{ width: `${pct}%` }} />
-        </div>
+        <ProgressRow id="team" label={`${dep.first}’s team`} done={done} total={scope.length} noun="tasks completed today" />
         {scope.length > 0 && done < scope.length && (
           <p className="progress-card__sub">{scope.length - done} remaining{needOwner > 0 && <> · <strong>{needOwner} {needOwner === 1 ? 'needs' : 'need'} an owner</strong></>}</p>
         )}
+        <ProgressRow id="mine" label="Your tasks" done={mineDone} total={mineScope.length} noun="of your tasks completed today"
+          note={mineScope.length === 0 ? 'Nothing assigned to you today.' : myPersonal.length ? `${mineScope.length - myPersonal.length} for ${dep.first} · ${myPersonal.length} just for you` : `All for ${dep.first}`} />
       </section>
 
       <section aria-labelledby="attn-h" className="section">
@@ -110,5 +113,22 @@ export default function Home() {
         <Button icon="plus" onClick={() => { newTask(); nav.go('addTask'); }}>Add a task</Button>
       </div>
     </Page>
+  );
+}
+
+function ProgressRow({ id, label, done, total, noun, note }) {
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  return (
+    <div className="progress-row">
+      <div className="progress-row__head">
+        <span className="progress-card__count" id={`${id}-label`}>{label}</span>
+        <span className="progress-card__count">{done} of {total}</span>
+      </div>
+      <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-labelledby={`${id}-label`}
+        aria-valuetext={`${done} of ${total} ${noun}`}>
+        <div className="progress__bar" style={{ width: `${pct}%` }} />
+      </div>
+      {note && <p className="progress-card__sub">{note}</p>}
+    </div>
   );
 }
